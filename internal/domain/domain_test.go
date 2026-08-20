@@ -3,6 +3,7 @@ package domain
 import (
 	"errors"
 	"testing"
+	"time"
 )
 
 // TestGaugeTransitionRules 验证应变计状态机与规则 R1。
@@ -98,6 +99,24 @@ func TestAnomalyTransition(t *testing.T) {
 	b := &AnomalyEvent{Status: AnomalyResolved}
 	if err := b.Transition(AnomalyProcessing); err != nil {
 		t.Fatalf("RESOLVED→PROCESSING 应合法, got %v", err)
+	}
+}
+
+// TestWindowStartsAfter 验证规则 R10 的严格时序判定：
+// 复测窗口起点必须严格晚于原窗口终点，边界相等视为非法。
+func TestWindowStartsAfter(t *testing.T) {
+	end := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
+	// 复测窗口起点 == 原窗口终点：边界相等，必须判定为非法（false）
+	if (&SamplingWindow{StartAt: end}).StartsAfter(end) {
+		t.Fatal("边界相等应视为时序重叠，StartsAfter 必须返回 false")
+	}
+	// 复测窗口起点早于原窗口终点：显然非法
+	if (&SamplingWindow{StartAt: end.Add(-time.Second)}).StartsAfter(end) {
+		t.Fatal("起点早于终点时 StartsAfter 必须返回 false")
+	}
+	// 复测窗口起点严格晚于原窗口终点：唯一合法情形
+	if !(&SamplingWindow{StartAt: end.Add(time.Second)}).StartsAfter(end) {
+		t.Fatal("起点严格晚于终点时 StartsAfter 必须返回 true")
 	}
 }
 

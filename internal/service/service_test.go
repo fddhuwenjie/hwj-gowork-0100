@@ -306,6 +306,95 @@ func TestRetestResolvesMissing(t *testing.T) {
 	}
 }
 
+// TestRetestWindowBoundaryRejected 验证规则 R10 的严格时序：
+// 复测窗口起点 == 原窗口终点（边界相等）时，创建即被拒绝，禁止按合法复测建窗。
+// 使用零亚秒分量的固定 UTC 时间，避免存储层毫秒截断造成两侧不等。
+func TestRetestWindowBoundaryRejected(t *testing.T) {
+	svcs, _, _ := newTestEnv(t)
+	ctx := context.Background()
+	secID, colID, _ := setupActiveGauge(t, svcs)
+	base := time.Date(2026, 1, 1, 10, 0, 0, 0, time.UTC)
+	// 原采样窗口：[base, base+1h]
+	if _, _, err := svcs.Daily.CreateWindow(ctx, CreateWindowInput{
+		SectionID: secID, CollectorID: colID,
+		StartAt: base, EndAt: base.Add(time.Hour), ExpectedCount: 1000}, ""); err != nil {
+		t.Fatal(err)
+	}
+	// 复测窗口起点 == 原窗口终点：边界相等，R10 必须拒绝（不得视为合法复测）
+	_, _, err := svcs.Daily.CreateWindow(ctx, CreateWindowInput{
+		SectionID: secID, CollectorID: colID, IsRetest: true,
+		StartAt: base.Add(time.Hour), EndAt: base.Add(2 * time.Hour), ExpectedCount: 1000}, "")
+	if !errors.Is(err, domain.ErrRuleViolation) {
+		t.Fatalf("边界相等的复测窗口应触发 R10, got %v", err)
+	}
+	// 起点严格晚于原窗口终点：应合法建窗
+	if _, _, err := svcs.Daily.CreateWindow(ctx, CreateWindowInput{
+		SectionID: secID, CollectorID: colID, IsRetest: true,
+		StartAt: base.Add(time.Hour + time.Second), EndAt: base.Add(2 * time.Hour), ExpectedCount: 1000}, ""); err != nil {
+		t.Fatalf("严格晚于的复测窗口应建窗成功, got %v", err)
+	}
+}
+
+// TestRetestClosureBoundaryRejected 验证规则 R10 在闭环环节的严格时序：
+// 即便存在起点恰好等于原窗口终点的窗口，复测任务完成也必须触发 R10 并整体回滚，
+// 缺测区间保持开启，任务保持 IN_PROGRESS。
+func TestRetestClosureBoundaryRejected(t *testing.T) {
+	svcs, repos, db := newTestEnv(t)
+	ctx := context.Background()
+	secID, colID, _ := setupActiveGauge(t, svcs)
+	base := time.Date(2026, 1, 1, 10, 0, 0, 0, time.UTC)
+	// 原采样窗口：[base, base+1h]，回传缺失 → 生成缺测区间 m（m.EndAt == base+1h）
+	w, _, _ := svcs.Daily.CreateWindow(ctx, CreateWindowInput{
+		SectionID: secID, CollectorID: colID,
+		StartAt: base, EndAt: base.Add(time.Hour), ExpectedCount: 1000}, "")
+	if _, _, err := svcs.Daily.IngestWindow(ctx, w.ID, IngestInput{ReceivedCount: 800}, ""); err != nil {
+		t.Fatal(err)
+	}
+	p, err := repos.Missing.List(ctx, db, domain.ListOpts{Filters: map[string]string{"window_id": w.ID}})
+	if err != nil || p.Total != 1 {
+		t.Fatalf("应生成缺测区间, got %v %v", p, err)
+	}
+	interval := p.Items[0]
+	// 起点恰好等于原窗口终点的窗口（非复测建窗以绕过创建期 R10 校验，模拟历史遗留边界窗口）
+	if _, _, err := svcs.Daily.CreateWindow(ctx, CreateWindowInput{
+		SectionID: secID, CollectorID: colID,
+		StartAt: base.Add(time.Hour), EndAt: base.Add(2 * time.Hour), ExpectedCount: 1000}, ""); err != nil {
+		t.Fatal(err)
+	}
+	// 派单并开始复测任务
+	task0, err := repos.Tasks.GetByID(ctx, db, interval.RetestTaskID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svcs.Task.AssignTask(ctx, task0.ID, "李工", task0.Version, "lead"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svcs.Task.StartTask(ctx, task0.ID, task0.Version+1, "李工"); err != nil {
+		t.Fatal(err)
+	}
+	// 完成复测任务：仅存在边界相等窗口 → R10 违反 → 整体回滚
+	_, err = svcs.Task.CompleteTask(ctx, interval.RetestTaskID, task0.Version+2, "李工", "")
+	if !errors.Is(err, domain.ErrRuleViolation) {
+		t.Fatalf("边界相等窗口不应视为合法复测，应触发 R10, got %v", err)
+	}
+	// 回滚后任务保持 IN_PROGRESS
+	task, err := repos.Tasks.GetByID(ctx, db, interval.RetestTaskID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if task.Status != domain.TaskInProgress {
+		t.Fatalf("回滚后任务应保持 IN_PROGRESS, got %s", task.Status)
+	}
+	// 缺测区间未被关闭
+	final, err := repos.Missing.GetByID(ctx, db, interval.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if final.Status != domain.MissingRetesting {
+		t.Fatalf("缺测区间应保持开启, got %s", final.Status)
+	}
+}
+
 // TestBatchPartialFailure 验证批量操作部分失败语义。
 func TestBatchPartialFailure(t *testing.T) {
 	svcs, _, _ := newTestEnv(t)

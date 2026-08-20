@@ -88,9 +88,13 @@ func isValidWindowStatus(st string) bool {
 	return false
 }
 
-// StartsAfter reports whether this window begins after a prior end.
+// StartsAfter reports whether this window begins strictly after a prior end.
+//
+// 用于规则 R10：复测窗口开始时间必须严格晚于原窗口结束时间，
+// 边界相等（复测窗口起点 == 原窗口终点）视为时序重叠、非法，返回 false。
+// 因此采用严格 After 而非 !Before（后者会把相等判定为合法）。
 func (w *SamplingWindow) StartsAfter(end time.Time) bool {
-	return !w.StartAt.Before(end)
+	return w.StartAt.After(end)
 }
 
 // WindowSortable 为窗口列表允许排序/过滤的字段白名单。
