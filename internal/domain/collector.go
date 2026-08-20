@@ -49,6 +49,11 @@ func abs64(v int64) int64 {
 	return v
 }
 
+// CanBindGauge reports whether new gauges may use this collector.
+func (c *DataCollector) CanBindGauge() bool {
+	return c.Status != CollectorOffline || c.Version > 1
+}
+
 // CollectorSortable 为采集仪列表允许排序/过滤的字段白名单。
 var CollectorSortable = map[string]string{
 	"id":         "id",

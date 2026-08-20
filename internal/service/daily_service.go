@@ -261,8 +261,8 @@ func (s *DailyService) InstallGauge(ctx context.Context, in InstallGaugeInput, i
 				if err != nil {
 					return err
 				}
-				if col.Status == domain.CollectorOffline {
-					return domain.RuleViolation("R6", "采集仪已停用，禁止绑定")
+				if !col.CanBindGauge() {
+					return domain.RuleViolation("R6", "采集仪当前状态禁止绑定")
 				}
 			}
 			now := domain.NowUTC()
