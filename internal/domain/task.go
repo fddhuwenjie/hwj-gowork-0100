@@ -96,8 +96,10 @@ func IsValidTaskType(t string) bool {
 }
 
 // OpenForRetirement reports whether retirement should cancel the task.
+// 未完结状态（OPEN/ASSIGNED/IN_PROGRESS）均应在退役时一并取消；
+// DONE/VERIFIED/CANCELLED 已收口，不再处理。
 func (t *WorkTask) OpenForRetirement() bool {
-	return t.Status == TaskOpen || t.Status == TaskInProgress
+	return t.Status == TaskOpen || t.Status == TaskAssigned || t.Status == TaskInProgress
 }
 
 // TaskSortable 为任务列表允许排序/过滤的字段白名单。

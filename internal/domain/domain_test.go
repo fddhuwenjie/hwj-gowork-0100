@@ -133,6 +133,23 @@ func TestTaskTransition(t *testing.T) {
 	}
 }
 
+// TestTaskOpenForRetirement 验证退役取消判定：
+// 未完结状态（OPEN/ASSIGNED/IN_PROGRESS）应取消，已收口状态不应处理。
+func TestTaskOpenForRetirement(t *testing.T) {
+	open := []string{TaskOpen, TaskAssigned, TaskInProgress}
+	for _, st := range open {
+		if !(&WorkTask{Status: st}).OpenForRetirement() {
+			t.Fatalf("未完结状态 %s 应纳入退役取消", st)
+		}
+	}
+	closed := []string{TaskDone, TaskVerified, TaskCancelled}
+	for _, st := range closed {
+		if (&WorkTask{Status: st}).OpenForRetirement() {
+			t.Fatalf("已收口状态 %s 不应纳入退役取消", st)
+		}
+	}
+}
+
 // TestQualityTransition 验证质量核查主流程状态机（6 状态）。
 func TestQualityTransition(t *testing.T) {
 	q := &QualityCheck{Status: QualityPending}
