@@ -95,6 +95,11 @@ func IsValidTaskType(t string) bool {
 	return false
 }
 
+// OpenForRetirement reports whether retirement should cancel the task.
+func (t *WorkTask) OpenForRetirement() bool {
+	return t.Status == TaskOpen || t.Status == TaskInProgress
+}
+
 // TaskSortable 为任务列表允许排序/过滤的字段白名单。
 var TaskSortable = map[string]string{
 	"id":         "id",

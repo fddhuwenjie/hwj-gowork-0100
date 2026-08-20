@@ -407,7 +407,7 @@ func (s *DailyService) cancelOpenWork(ctx context.Context, tx store.Tx, gaugeID 
 		if err != nil {
 			return err
 		}
-		if t.Status != domain.TaskOpen && t.Status != domain.TaskAssigned && t.Status != domain.TaskInProgress {
+		if !t.OpenForRetirement() {
 			continue
 		}
 		if err := t.Transition(domain.TaskCancelled, ""); err != nil {
