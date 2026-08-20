@@ -84,12 +84,14 @@ func (r *CollectorRepo) Update(ctx context.Context, q Querier, c *domain.DataCol
 }
 
 // DriftSegmentCounts 统计各采集仪时钟漂移超阈值的数据段数量（派生查询）。
+// 超限判定按漂移绝对值与阈值比较，与 DriftExceeded/EvaluateWindow/CountDriftExceeded 一致，
+// 因此负向漂移超过阈值同样计入；阈值内（含负值）不误报。
 // 结果按超限段数降序、采集仪编码升序稳定排序。
 func (r *CollectorRepo) DriftSegmentCounts(ctx context.Context, q Querier) ([]DriftSegmentStat, error) {
 	rows, err := q.QueryContext(ctx, `SELECT c.id, c.code, c.drift_threshold_ms, c.last_drift_ms,
 		COUNT(w.id) AS exceed_count
 		FROM data_collectors c
-		LEFT JOIN sampling_windows w ON w.collector_id = c.id AND w.drift_ms > c.drift_threshold_ms
+		LEFT JOIN sampling_windows w ON w.collector_id = c.id AND ABS(w.drift_ms) > c.drift_threshold_ms
 		GROUP BY c.id, c.code, c.drift_threshold_ms, c.last_drift_ms
 		ORDER BY exceed_count DESC, c.code ASC`)
 	if err != nil {

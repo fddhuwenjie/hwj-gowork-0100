@@ -207,20 +207,34 @@ func TestHTTPWindowAndQueries(t *testing.T) {
 	if code != 400 {
 		t.Fatalf("超量回传应 400, got %d %v", code, body)
 	}
-	// 正常回传（漂移超限）
+	// 正常回传（正向漂移超限）
 	code, win = doJSON(t, "POST", base+"/api/v1/windows/"+winID+"/ingest",
 		map[string]any{"received_count": 1000, "drift_ms": 500}, nil)
 	if code != 200 {
 		t.Fatalf("回传失败: %v", win)
 	}
-	// 漂移查询
+	// 第二个窗口：负向漂移超限（派生查询须按绝对值统计，负向同样计入）
+	start2 := time.Now().Add(-2 * time.Hour).UTC().Format("2006-01-02T15:04:05.000Z")
+	end2 := time.Now().Add(-30 * time.Minute).UTC().Format("2006-01-02T15:04:05.000Z")
+	code, win2 := doJSON(t, "POST", base+"/api/v1/windows", map[string]any{
+		"section_id": secID, "collector_id": colID,
+		"start_at": start2, "end_at": end2, "expected_count": 1000}, nil)
+	if code != 201 {
+		t.Fatalf("创建窗口2失败: %v", win2)
+	}
+	code, _ = doJSON(t, "POST", base+"/api/v1/windows/"+win2["id"].(string)+"/ingest",
+		map[string]any{"received_count": 1000, "drift_ms": -500}, nil)
+	if code != 200 {
+		t.Fatalf("负向漂移回传失败")
+	}
+	// 漂移查询：正向 + 负向各 1 段超限
 	code, drift := doJSON(t, "GET", base+"/api/v1/queries/drift-segments", nil, nil)
 	if code != 200 {
 		t.Fatal("漂移查询失败")
 	}
 	items := drift["items"].([]any)
-	if len(items) != 1 || items[0].(map[string]any)["exceed_count"].(float64) != 1 {
-		t.Fatalf("漂移超限应为 1 段, got %v", items)
+	if len(items) != 1 || items[0].(map[string]any)["exceed_count"].(float64) != 2 {
+		t.Fatalf("漂移超限应为 2 段（含负向）, got %v", items)
 	}
 	// 分页参数非法 → 400
 	code, _ = doJSON(t, "GET", base+"/api/v1/windows?sort=badfield", nil, nil)

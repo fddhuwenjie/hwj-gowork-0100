@@ -214,8 +214,9 @@ func TestDerivedQueries(t *testing.T) {
 	if err := repos.Sections.Create(ctx, db, sec); err != nil {
 		t.Fatal(err)
 	}
-	// 三个窗口，两个漂移超限
-	for i, drift := range []int64{100, 900, 1200} {
+	// 五个窗口：正向未超限(100)、负向未超限(-100)、正向超限(900)、
+	// 负向超限(-900)、正向超限(1200)。负向漂移按绝对值计入，阈值内负值不误报。
+	for i, drift := range []int64{100, -100, 900, -900, 1200} {
 		w := &domain.SamplingWindow{
 			ID: domain.NewID("win"), SectionID: sec.ID, CollectorID: col.ID,
 			StartAt: now.Add(-time.Duration(i+2) * time.Hour), EndAt: now.Add(-time.Duration(i+1) * time.Hour),
@@ -231,12 +232,12 @@ func TestDerivedQueries(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(stats) != 1 || stats[0].ExceedCount != 2 {
-		t.Fatalf("漂移超限应为 2 段, got %+v", stats)
+	if len(stats) != 1 || stats[0].ExceedCount != 3 {
+		t.Fatalf("漂移超限应为 3 段（含负向超限）, got %+v", stats)
 	}
 	n, err := repos.Windows.CountDriftExceeded(ctx, db, col.ID, 500)
-	if err != nil || n != 2 {
-		t.Fatalf("CountDriftExceeded 应为 2, got %d %v", n, err)
+	if err != nil || n != 3 {
+		t.Fatalf("CountDriftExceeded 应为 3（含负向超限）, got %d %v", n, err)
 	}
 }
 
