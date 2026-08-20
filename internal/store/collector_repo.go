@@ -89,7 +89,7 @@ func (r *CollectorRepo) DriftSegmentCounts(ctx context.Context, q Querier) ([]Dr
 	rows, err := q.QueryContext(ctx, `SELECT c.id, c.code, c.drift_threshold_ms, c.last_drift_ms,
 		COUNT(w.id) AS exceed_count
 		FROM data_collectors c
-		LEFT JOIN sampling_windows w ON w.collector_id = c.id AND ABS(w.drift_ms) > c.drift_threshold_ms
+		LEFT JOIN sampling_windows w ON w.collector_id = c.id AND w.drift_ms > c.drift_threshold_ms
 		GROUP BY c.id, c.code, c.drift_threshold_ms, c.last_drift_ms
 		ORDER BY exceed_count DESC, c.code ASC`)
 	if err != nil {

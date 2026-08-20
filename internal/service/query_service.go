@@ -32,7 +32,11 @@ func (s *QueryService) RiskGauges(ctx context.Context, days int, ruleVersion str
 
 // DriftSegments 返回各采集仪时钟漂移超阈值的数据段数量（稳定排序）。
 func (s *QueryService) DriftSegments(ctx context.Context) ([]store.DriftSegmentStat, error) {
-	return s.base.repos.Collectors.DriftSegmentCounts(ctx, s.base.db)
+	return queryDriftSegments(ctx, s.base.repos, s.base.db)
+}
+
+func queryDriftSegments(ctx context.Context, repos *store.Repos, q store.Querier) ([]store.DriftSegmentStat, error) {
+	return repos.Collectors.DriftSegmentCounts(ctx, q)
 }
 
 // BatchSummaries 返回各执行批次核查汇总（稳定排序）。
