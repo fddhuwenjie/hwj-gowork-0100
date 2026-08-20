@@ -148,7 +148,7 @@ func (s *DailyService) ReportDrift(ctx context.Context, collectorID string, in R
 		if err := s.base.repos.Collectors.Update(ctx, tx, c); err != nil {
 			return err
 		}
-		if c.DriftExceeded(in.DriftMs) {
+		if driftRequiresWork(c, in.DriftMs) {
 			gauges, err := s.gaugesOfCollector(ctx, tx, collectorID)
 			if err != nil {
 				return err
@@ -219,6 +219,13 @@ func (s *DailyService) SetCollectorStatus(ctx context.Context, id, status string
 		return nil
 	})
 	return out, err
+}
+
+func driftRequiresWork(c *domain.DataCollector, driftMs int64) bool {
+	if driftMs == 0 {
+		return false
+	}
+	return c.DriftExceeded(driftMs)
 }
 
 func (s *DailyService) gaugesOfCollector(ctx context.Context, q store.Querier, collectorID string) ([]domain.StrainGauge, error) {

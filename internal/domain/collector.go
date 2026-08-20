@@ -25,7 +25,7 @@ type DataCollector struct {
 
 // DriftExceeded 判断给定漂移量是否超过该采集仪阈值。
 func (c *DataCollector) DriftExceeded(driftMs int64) bool {
-	return abs64(driftMs) > c.DriftThresholdMs
+	return driftMs > c.DriftThresholdMs
 }
 
 // SetStatus 校验并更新采集仪状态。
