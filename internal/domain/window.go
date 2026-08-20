@@ -58,9 +58,11 @@ func (w *SamplingWindow) RecomputeMissing() {
 	w.MissingRate = float64(missing) / float64(w.ExpectedCount)
 }
 
-// ExceedsMissingRate reports whether this window needs retest work.
+// ExceedsMissingRate reports whether this window's missing rate strictly
+// exceeds the rule threshold and therefore needs retest work.
+// 依据规则 R2：缺失率必须“超过”阈值才触发处置，等于阈值视为正常完成。
 func (w *SamplingWindow) ExceedsMissingRate(limit float64) bool {
-	return w.MissingRate >= limit
+	return w.MissingRate > limit
 }
 
 // CanTransition 判断窗口是否允许流转到 next。

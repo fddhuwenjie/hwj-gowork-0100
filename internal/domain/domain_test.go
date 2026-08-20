@@ -196,6 +196,50 @@ func TestEvaluateWindow(t *testing.T) {
 	}
 }
 
+// TestExceedsMissingRateBoundary 验证 R2 阈值的边界判断：
+// 缺失率“超过”阈值才触发处置，“等于”阈值视为正常完成。
+func TestExceedsMissingRateBoundary(t *testing.T) {
+	rule, err := GetRuleSet("v2.0") // 阈值 0.02
+	if err != nil {
+		t.Fatal(err)
+	}
+	cases := []struct {
+		name     string
+		expected int64
+		miss     int64
+		want     bool // 是否应触发（missing_rate 严格大于阈值）
+	}{
+		{"恰好等于阈值: 100 窗口缺 2", 100, 2, false},     // 0.02 == 0.02 不触发
+		{"恰好等于阈值: 1000 窗口缺 20", 1000, 20, false}, // 0.02 == 0.02 不触发
+		{"略低于阈值: 100 窗口缺 1", 100, 1, false},      // 0.01 < 0.02 不触发
+		{"刚超阈值: 100 窗口缺 3", 100, 3, true},        // 0.03 > 0.02 触发
+		{"远超阈值: 100 窗口缺 50", 100, 50, true},      // 0.50 > 0.02 触发
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			w := &SamplingWindow{ExpectedCount: c.expected, ReceivedCount: c.expected - c.miss}
+			w.RecomputeMissing()
+			got := w.ExceedsMissingRate(rule.MissingRateMax)
+			if got != c.want {
+				t.Fatalf("ExceedsMissingRate(%.4f, limit=%.4f) = %v, want %v",
+					w.MissingRate, rule.MissingRateMax, got, c.want)
+			}
+			// 确认 EvaluateWindow 与 ExceedsMissingRate 边界口径一致：
+			// 等于阈值时评估不产生 R2 疑点，超过时才产生。
+			_, issues := EvaluateWindow(rule, w, &EnvRecord{InRange: true}, 500)
+			hasR2 := false
+			for _, is := range issues {
+				if is.Rule == "R2" {
+					hasR2 = true
+				}
+			}
+			if hasR2 != c.want {
+				t.Fatalf("EvaluateWindow R2 疑点边界与 ExceedsMissingRate 不一致, hasR2=%v want %v", hasR2, c.want)
+			}
+		})
+	}
+}
+
 // TestRuleSetLookup 验证规则版本查询。
 func TestRuleSetLookup(t *testing.T) {
 	if _, err := GetRuleSet(""); err != nil {

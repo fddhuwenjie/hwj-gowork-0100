@@ -99,6 +99,72 @@ func TestDailyFlowFull(t *testing.T) {
 	}
 }
 
+// TestIngestMissingRateBoundary 验证 R2 阈值边界：缺失率“等于”阈值正常完成，
+// “超过”阈值才级联生成缺测区间/复测任务/缺失异常。规则 v2.0 阈值为 0.02。
+func TestIngestMissingRateBoundary(t *testing.T) {
+	svcs, repos, db := newTestEnv(t)
+	ctx := context.Background()
+	secID, colID, gaugeID := setupActiveGauge(t, svcs)
+
+	// 恰好等于阈值：100 条窗口缺 2 条 → 缺失率 2% == 阈值，应正常完成、不级联。
+	atThreshold, _, err := svcs.Daily.CreateWindow(ctx, CreateWindowInput{
+		SectionID: secID, CollectorID: colID,
+		StartAt: time.Now().Add(-time.Hour), EndAt: time.Now(), ExpectedCount: 100}, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	w, _, err := svcs.Daily.IngestWindow(ctx, atThreshold.ID, IngestInput{ReceivedCount: 98}, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if w.Status != domain.WindowComplete {
+		t.Fatalf("等于阈值应正常完成(COMPLETE), got %s (rate=%.4f)", w.Status, w.MissingRate)
+	}
+	// 等于阈值不应生成缺测区间、复测任务与缺失异常
+	p, err := repos.Missing.List(ctx, db, domain.ListOpts{Filters: map[string]string{"window_id": atThreshold.ID}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.Total != 0 {
+		t.Fatalf("等于阈值不应生成缺测区间, got %d", p.Total)
+	}
+	if open, _ := svcs.Anomaly.OpenCountByGauge(ctx, gaugeID); open != 0 {
+		t.Fatalf("等于阈值不应生成缺失异常, got open=%d", open)
+	}
+
+	// 刚超过阈值：100 条窗口缺 3 条 → 缺失率 3% > 阈值，应标 INCOMPLETE 并级联。
+	overThreshold, _, err := svcs.Daily.CreateWindow(ctx, CreateWindowInput{
+		SectionID: secID, CollectorID: colID,
+		StartAt: time.Now().Add(-2 * time.Hour), EndAt: time.Now().Add(-time.Hour), ExpectedCount: 100}, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	w2, _, err := svcs.Daily.IngestWindow(ctx, overThreshold.ID, IngestInput{ReceivedCount: 97}, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if w2.Status != domain.WindowIncomplete {
+		t.Fatalf("超过阈值应标 INCOMPLETE, got %s (rate=%.4f)", w2.Status, w2.MissingRate)
+	}
+	p2, err := repos.Missing.List(ctx, db, domain.ListOpts{Filters: map[string]string{"window_id": overThreshold.ID}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p2.Total != 1 {
+		t.Fatalf("超过阈值应生成 1 条缺测区间, got %d", p2.Total)
+	}
+	if p2.Items[0].RetestTaskID == "" {
+		t.Fatal("超过阈值生成的缺测区间应关联复测任务")
+	}
+	// 真正超限仍会生成缺失异常并进入风险查询
+	if open, _ := svcs.Anomaly.OpenCountByGauge(ctx, gaugeID); open != 1 {
+		t.Fatalf("超过阈值应生成 1 条缺失异常, got open=%d", open)
+	}
+	if risk, err := svcs.Query.RiskGauges(ctx, 7, ""); err != nil || len(risk) != 1 {
+		t.Fatalf("超过阈值应进入风险查询, got len=%d err=%v", len(risk), err)
+	}
+}
+
 // TestIngestIdempotent 验证回传幂等：相同幂等键重复提交只生效一次。
 func TestIngestIdempotent(t *testing.T) {
 	svcs, repos, db := newTestEnv(t)
@@ -315,7 +381,7 @@ func TestBatchPartialFailure(t *testing.T) {
 		SectionID: secID, CollectorID: colID,
 		StartAt: time.Now().Add(-time.Hour), EndAt: time.Now(), ExpectedCount: 100}, "")
 	results := svcs.Daily.BatchIngest(ctx, map[string]IngestInput{
-		w.ID:          {ReceivedCount: 100},
+		w.ID:           {ReceivedCount: 100},
 		"win_notfound": {ReceivedCount: 10},
 	})
 	var ok, failed int
@@ -373,8 +439,8 @@ func TestConcurrentIngest(t *testing.T) {
 	for i := 0; i < 4; i++ {
 		w, _, err := svcs.Daily.CreateWindow(ctx, CreateWindowInput{
 			SectionID: secID, CollectorID: colID,
-			StartAt: time.Now().Add(time.Duration(i) * time.Hour),
-			EndAt:   time.Now().Add(time.Duration(i)*time.Hour + 30*time.Minute),
+			StartAt:       time.Now().Add(time.Duration(i) * time.Hour),
+			EndAt:         time.Now().Add(time.Duration(i)*time.Hour + 30*time.Minute),
 			ExpectedCount: 100}, "")
 		if err != nil {
 			t.Fatal(err)
