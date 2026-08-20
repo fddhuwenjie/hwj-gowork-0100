@@ -108,10 +108,12 @@ func (r *QualityRepo) ListByTarget(ctx context.Context, q Querier, targetType, t
 }
 
 // BatchSummaries 汇总各执行批次的核查结果（派生查询，按批次号稳定排序）。
+// 口径：flagged/reviewing、confirmed、archived 三档互斥，归档记录不得计入已确认，
+// 故各档合计不超过总数（pending/evaluating 记入总数但不计入任一档）。
 func (r *QualityRepo) BatchSummaries(ctx context.Context, q Querier) ([]domain.BatchSummary, error) {
 	rows, err := q.QueryContext(ctx, `SELECT batch_id, MAX(rule_version), COUNT(1),
-		SUM(CASE WHEN status = 'FLAGGED' OR status = 'REVIEWING' THEN 1 ELSE 0 END),
-		SUM(CASE WHEN status IN ('CONFIRMED','ARCHIVED') THEN 1 ELSE 0 END),
+		SUM(CASE WHEN status IN ('FLAGGED','REVIEWING') THEN 1 ELSE 0 END),
+		SUM(CASE WHEN status = 'CONFIRMED' THEN 1 ELSE 0 END),
 		SUM(CASE WHEN status = 'ARCHIVED' THEN 1 ELSE 0 END),
 		AVG(score)
 		FROM quality_checks GROUP BY batch_id ORDER BY batch_id ASC`)
