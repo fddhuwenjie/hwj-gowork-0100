@@ -196,6 +196,24 @@ func TestEvaluateWindow(t *testing.T) {
 	}
 }
 
+// TestBaselinePromotesToCurrent 验证规则 R8：初始零点与周期校准的新基线都应成为当前基线。
+func TestBaselinePromotesToCurrent(t *testing.T) {
+	cases := []struct {
+		kind    string
+		promote bool
+	}{
+		{BaselineInitialZero, true},
+		{BaselineRecalibration, true},
+		{"UNKNOWN", false},
+	}
+	for _, c := range cases {
+		b := &Baseline{Kind: c.kind, ZeroValue: 1, Coeff: 1, Operator: "张工"}
+		if b.PromotesToCurrent() != c.promote {
+			t.Fatalf("kind=%s 应 promote=%v, got %v", c.kind, c.promote, b.PromotesToCurrent())
+		}
+	}
+}
+
 // TestRuleSetLookup 验证规则版本查询。
 func TestRuleSetLookup(t *testing.T) {
 	if _, err := GetRuleSet(""); err != nil {

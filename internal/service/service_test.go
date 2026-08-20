@@ -99,6 +99,65 @@ func TestDailyFlowFull(t *testing.T) {
 	}
 }
 
+// TestRecalibrationPromotesCurrent 验证规则 R8：周期校准的新基线自动切换为当前基线，
+// 测点不再停留在最早的初始零点，后续核查可取到新系数。
+func TestRecalibrationPromotesCurrent(t *testing.T) {
+	svcs, repos, db := newTestEnv(t)
+	ctx := context.Background()
+	_, _, gagID := setupActiveGauge(t, svcs)
+
+	// 初始零点基线（setupActiveGauge 内已登记 v1）
+	g0, err := repos.Gauges.GetByID(ctx, db, gagID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if g0.CurrentBaselineID == "" {
+		t.Fatal("初始零点后应存在当前基线")
+	}
+	cur0, err := repos.Baselines.GetByID(ctx, db, g0.CurrentBaselineID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cur0.Kind != domain.BaselineInitialZero {
+		t.Fatalf("首个当前基线应为 INITIAL_ZERO, got %s", cur0.Kind)
+	}
+	if cur0.Coeff != 1.0 {
+		t.Fatalf("初始系数应为 1.0, got %v", cur0.Coeff)
+	}
+
+	// 周期校准：登记新基线 v2，并使用新系数
+	reCal, err := svcs.Daily.AddBaseline(ctx, gagID, AddBaselineInput{
+		Kind: domain.BaselineRecalibration, ZeroValue: 980, Coeff: 1.05, Operator: "李工"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if reCal.VersionNo != 2 {
+		t.Fatalf("周期校准版本号应为 2, got %d", reCal.VersionNo)
+	}
+
+	// 关键断言：测点当前基线应已切换到新版本，而非停留在初始零点
+	g1, err := repos.Gauges.GetByID(ctx, db, gagID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if g1.CurrentBaselineID != reCal.ID {
+		t.Fatalf("周期校准后当前基线应切换为新基线 %s, 仍指向 %s", reCal.ID, g1.CurrentBaselineID)
+	}
+	cur1, err := repos.Baselines.GetByID(ctx, db, g1.CurrentBaselineID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cur1.Kind != domain.BaselineRecalibration {
+		t.Fatalf("当前基线应为 RECALIBRATION, got %s", cur1.Kind)
+	}
+	if cur1.Coeff != 1.05 {
+		t.Fatalf("后续核查应取到新系数 1.05, got %v", cur1.Coeff)
+	}
+	if cur1.ID == cur0.ID {
+		t.Fatal("当前基线未切换，仍指向最早的初始零点")
+	}
+}
+
 // TestIngestIdempotent 验证回传幂等：相同幂等键重复提交只生效一次。
 func TestIngestIdempotent(t *testing.T) {
 	svcs, repos, db := newTestEnv(t)

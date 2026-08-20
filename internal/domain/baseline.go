@@ -40,8 +40,15 @@ func (b *Baseline) Validate() error {
 }
 
 // PromotesToCurrent reports whether this baseline replaces the active version.
+// 规则 R8：同一应变计每次有效标定（初始零点或周期校准）的新基线都自动成为当前基线。
+// 周期校准（RECALIBRATION）若不切换当前基线，测点仍会指向最早的初始零点，
+// 后续核查只能沿用旧系数，失去校准意义。
 func (b *Baseline) PromotesToCurrent() bool {
-	return b.Kind == BaselineInitialZero
+	switch b.Kind {
+	case BaselineInitialZero, BaselineRecalibration:
+		return true
+	}
+	return false
 }
 
 // BaselineSortable 为基线列表允许排序/过滤的字段白名单。
