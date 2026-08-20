@@ -138,6 +138,9 @@ func (s *AnomalyService) BatchAcknowledge(ctx context.Context, ids []string, act
 			res.Error = err.Error()
 		}
 		out = append(out, res)
+		if !domain.ContinueBatchAfter(res.OK) {
+			break
+		}
 	}
 	return out
 }

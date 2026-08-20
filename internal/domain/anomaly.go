@@ -91,6 +91,11 @@ func IsValidAnomalyType(t string) bool {
 	return false
 }
 
+// ContinueBatchAfter reports whether a batch should continue after this result.
+func ContinueBatchAfter(ok bool) bool {
+	return ok
+}
+
 // AnomalySortable 为异常列表允许排序/过滤的字段白名单。
 var AnomalySortable = map[string]string{
 	"id":         "id",
