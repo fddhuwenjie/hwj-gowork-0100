@@ -47,6 +47,47 @@ func TestSectionTransition(t *testing.T) {
 	}
 }
 
+// TestCollectorTransition 验证采集仪状态机：运行/维护可互转，停用为终态。
+func TestCollectorTransition(t *testing.T) {
+	c := &DataCollector{Status: CollectorActive}
+	// ACTIVE → MAINTENANCE → ACTIVE 可往返（维护为临时状态）
+	if err := c.SetStatus(CollectorMaintenance); err != nil {
+		t.Fatalf("ACTIVE→MAINTENANCE 应合法, got %v", err)
+	}
+	if err := c.SetStatus(CollectorActive); err != nil {
+		t.Fatalf("MAINTENANCE→ACTIVE 应合法, got %v", err)
+	}
+	// ACTIVE → OFFLINE 停用
+	if err := c.SetStatus(CollectorOffline); err != nil {
+		t.Fatalf("ACTIVE→OFFLINE 应合法, got %v", err)
+	}
+	// OFFLINE 为终态，禁止再转出
+	if err := c.SetStatus(CollectorActive); err == nil || !errors.Is(err, ErrInvalidTransition) {
+		t.Fatalf("OFFLINE→ACTIVE 应被拒绝, got %v", err)
+	}
+	if err := c.SetStatus(CollectorMaintenance); err == nil {
+		t.Fatal("OFFLINE→MAINTENANCE 应被拒绝")
+	}
+	// 未知状态
+	if err := c.SetStatus("UNKNOWN"); err == nil || !errors.Is(err, ErrValidation) {
+		t.Fatalf("未知状态应返回参数错误, got %v", err)
+	}
+}
+
+// TestCollectorCanOpenWindow 验证采集仪状态对承接采样窗口的约束。
+// 仅运行（ACTIVE）状态可新建窗口；维护中与停用均禁止承接新采样计划。
+func TestCollectorCanOpenWindow(t *testing.T) {
+	if !(&DataCollector{Status: CollectorActive}).CanOpenWindow() {
+		t.Fatal("ACTIVE 应可承接采样窗口")
+	}
+	if (&DataCollector{Status: CollectorMaintenance}).CanOpenWindow() {
+		t.Fatal("MAINTENANCE 不应承接采样窗口")
+	}
+	if (&DataCollector{Status: CollectorOffline}).CanOpenWindow() {
+		t.Fatal("OFFLINE 不应承接采样窗口（停用设备不再承接新采样计划）")
+	}
+}
+
 // TestWindowTransition 验证窗口状态机。
 func TestWindowTransition(t *testing.T) {
 	w := &SamplingWindow{Status: WindowOpen}

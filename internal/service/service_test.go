@@ -353,6 +353,67 @@ func TestDriftReportCascade(t *testing.T) {
 	}
 }
 
+// TestCollectorStatusBlocksWindow 验证采集仪状态对新建采样窗口的约束（核心修复）
+// 及相邻路径：停用设备不得承接新采样计划，正常运行设备仍照常创建。
+func TestCollectorStatusBlocksWindow(t *testing.T) {
+	svcs, _, _ := newTestEnv(t)
+	ctx := context.Background()
+	secID, colID, _ := setupActiveGauge(t, svcs)
+
+	mk := func(col string) (*domain.SamplingWindow, error) {
+		w, _, err := svcs.Daily.CreateWindow(ctx, CreateWindowInput{
+			SectionID: secID, CollectorID: col,
+			StartAt: time.Now().Add(-time.Hour), EndAt: time.Now(), ExpectedCount: 100}, "")
+		return w, err
+	}
+
+	// 正常运行（ACTIVE）设备照常创建窗口
+	w, err := mk(colID)
+	if err != nil {
+		t.Fatalf("ACTIVE 采集仪应可创建窗口, got %v", err)
+	}
+	if w.Status != domain.WindowOpen {
+		t.Fatalf("新建窗口应为 OPEN, got %s", w.Status)
+	}
+
+	// 停用（OFFLINE）设备禁止承接新采样计划：窗口进入待回传却永远收不到数据
+	offline, err := svcs.Daily.SetCollectorStatus(ctx, colID, domain.CollectorOffline, 1, "tester")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := mk(colID); !errors.Is(err, domain.ErrRuleViolation) {
+		t.Fatalf("停用采集仪创建窗口应触发规则违反, got %v", err)
+	}
+
+	// 相邻路径：采集仪状态机要求 OFFLINE 为终态，无法恢复（故停用为永久性约束）
+	if _, err := svcs.Daily.SetCollectorStatus(ctx, colID, domain.CollectorActive, offline.Version, "tester"); !errors.Is(err, domain.ErrInvalidTransition) {
+		t.Fatalf("OFFLINE→ACTIVE 应被拒绝（终态）, got %v", err)
+	}
+
+	// 用新采集仪验证维护中（MAINTENANCE）同样不得承接新采样计划，且为临时状态可恢复
+	col2, _, err := svcs.Daily.CreateCollector(ctx, CreateCollectorInput{Code: "COL-M", DriftThresholdMs: 500}, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svcs.Daily.SetCollectorStatus(ctx, col2.ID, domain.CollectorMaintenance, col2.Version, "tester"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := mk(col2.ID); !errors.Is(err, domain.ErrRuleViolation) {
+		t.Fatalf("维护中采集仪创建窗口应触发规则违反, got %v", err)
+	}
+	// 维护结束恢复 ACTIVE 后照常创建
+	recovered, err := svcs.Daily.SetCollectorStatus(ctx, col2.ID, domain.CollectorActive, col2.Version+1, "tester")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := mk(col2.ID); err != nil {
+		t.Fatalf("恢复 ACTIVE 后应可创建窗口, got %v", err)
+	}
+	if recovered.Status != domain.CollectorActive {
+		t.Fatalf("应恢复为 ACTIVE, got %s", recovered.Status)
+	}
+}
+
 // TestVersionConflict 验证版本冲突处理。
 func TestVersionConflict(t *testing.T) {
 	svcs, _, _ := newTestEnv(t)

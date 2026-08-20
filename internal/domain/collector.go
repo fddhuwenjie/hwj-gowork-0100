@@ -49,9 +49,11 @@ func abs64(v int64) int64 {
 	return v
 }
 
-// CanOpenWindow reports whether the collector may receive new sampling work.
+// CanOpenWindow 判断采集仪当前是否可承接新的采样窗口。
+// 仅 ACTIVE（运行）状态允许新建：OFFLINE（停用）为终态，停用设备不再承接采样计划，
+// 否则新建的窗口会进入待回传状态却永远收不到数据；MAINTENANCE（维护中）暂不可采集。
 func (c *DataCollector) CanOpenWindow() bool {
-	return c.Status != CollectorMaintenance
+	return c.Status == CollectorActive
 }
 
 // CollectorSortable 为采集仪列表允许排序/过滤的字段白名单。

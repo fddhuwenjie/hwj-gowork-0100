@@ -49,7 +49,7 @@
 | GET | `/api/v1/collectors` | 采集仪分页列表 |
 | GET | `/api/v1/collectors/{id}` | 采集仪详情 |
 | POST | `/api/v1/collectors/{id}/drift` | 上报时钟漂移 `{drift_ms}`（UC4：超阈值级联异常+维护任务） |
-| POST | `/api/v1/collectors/{id}/status` | 状态变更 `{status, version}` |
+| POST | `/api/v1/collectors/{id}/status` | 状态变更 `{status, version}`（OFFLINE 停用为终态，不可恢复） |
 | GET | `/api/v1/collectors/{id}/drift-segments` | 单台采集仪漂移超限数据段数量 |
 
 ### 应变计与基线
@@ -68,7 +68,7 @@
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
-| POST | `/api/v1/windows` | 创建采样窗口（幂等；R9/R10 时序校验） |
+| POST | `/api/v1/windows` | 创建采样窗口（幂等；R9 断面须 ACTIVE、采集仪须运行、R10 复测时序校验） |
 | GET | `/api/v1/windows` | 窗口分页列表 |
 | GET | `/api/v1/windows/{id}` | 窗口详情 |
 | POST | `/api/v1/windows/{id}/ingest` | 数据回传（幂等；UC1：缺失率超阈值级联缺测区间/复测任务/异常） |
