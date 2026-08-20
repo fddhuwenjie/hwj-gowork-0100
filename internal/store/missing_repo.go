@@ -109,7 +109,7 @@ func (r *MissingRepo) ListRiskGauges(ctx context.Context, q Querier, sinceTime s
 		JOIN strain_gauges g ON g.id = m.gauge_id
 		JOIN monitoring_sections s ON s.id = g.section_id
 		WHERE m.status IN ('OPEN','RETESTING')
-		  AND m.missing_rate > ?
+		  AND m.missing_rate >= ?
 		  AND m.end_at >= ?
 		ORDER BY m.missing_rate DESC, g.code ASC, m.id ASC`, threshold, sinceTime)
 	if err != nil {

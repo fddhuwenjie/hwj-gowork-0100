@@ -27,7 +27,11 @@ func (s *QueryService) RiskGauges(ctx context.Context, days int, ruleVersion str
 		return nil, err
 	}
 	since := domain.FormatTime(domain.NowUTC().Add(-time.Duration(days) * 24 * time.Hour))
-	return s.base.repos.Missing.ListRiskGauges(ctx, s.base.db, since, rule.MissingRateMax)
+	return queryRiskGauges(ctx, s.base.repos, s.base.db, since, rule.MissingRateMax)
+}
+
+func queryRiskGauges(ctx context.Context, repos *store.Repos, q store.Querier, since string, threshold float64) ([]store.RiskGaugeRow, error) {
+	return repos.Missing.ListRiskGauges(ctx, q, since, threshold)
 }
 
 // DriftSegments 返回各采集仪时钟漂移超阈值的数据段数量（稳定排序）。
