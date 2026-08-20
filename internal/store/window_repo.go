@@ -88,7 +88,7 @@ func (r *WindowRepo) Update(ctx context.Context, q Querier, w *domain.SamplingWi
 func (r *WindowRepo) ListRecentBySection(ctx context.Context, q Querier, sectionID string, limit int) ([]domain.SamplingWindow, error) {
 	rows, err := q.QueryContext(ctx, `SELECT id, section_id, collector_id, start_at, end_at, expected_count,
 		received_count, missing_rate, drift_ms, env_flag, status, version, created_at, updated_at
-		FROM sampling_windows WHERE section_id = ? ORDER BY end_at DESC, id DESC LIMIT ?`, sectionID, limit)
+		FROM sampling_windows WHERE section_id = ? ORDER BY start_at DESC, id DESC LIMIT ?`, sectionID, limit)
 	if err != nil {
 		return nil, err
 	}

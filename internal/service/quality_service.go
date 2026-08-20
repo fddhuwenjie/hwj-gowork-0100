@@ -140,7 +140,7 @@ func (s *QualityService) evaluate(ctx context.Context, tx store.Tx, rule domain.
 
 // evaluateSectionLatest 评估断面最近一次窗口。
 func (s *QualityService) evaluateSectionLatest(ctx context.Context, tx store.Tx, rule domain.RuleSet, sectionID string) (float64, []domain.QualityIssue, error) {
-	recent, err := s.base.repos.Windows.ListRecentBySection(ctx, tx, sectionID, 1)
+	recent, err := latestSectionWindows(ctx, tx, s.base.repos, sectionID)
 	if err != nil {
 		return 0, nil, err
 	}
@@ -158,6 +158,10 @@ func (s *QualityService) evaluateSectionLatest(ctx context.Context, tx store.Tx,
 	}
 	score, issues := domain.EvaluateWindow(rule, &w, env, col.DriftThresholdMs)
 	return score, issues, nil
+}
+
+func latestSectionWindows(ctx context.Context, q store.Querier, repos *store.Repos, sectionID string) ([]domain.SamplingWindow, error) {
+	return repos.Windows.ListRecentBySection(ctx, q, sectionID, 1)
 }
 
 // SubmitReviewInput 为人工复核结论入参（事务用例 UC3）。
