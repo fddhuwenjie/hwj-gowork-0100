@@ -353,6 +353,72 @@ func TestDriftReportCascade(t *testing.T) {
 	}
 }
 
+// TestAnomalyClosureGate 验证事务用例 UC2：异常闭环前关联维护任务须全部完结。
+// 维护任务未完结时闭环被拒且异常保持 RESOLVED；任务完结后闭环正常通过并记录操作人。
+func TestAnomalyClosureGate(t *testing.T) {
+	svcs, repos, db := newTestEnv(t)
+	ctx := context.Background()
+	_, colID, gagID := setupActiveGauge(t, svcs)
+
+	// UC4：漂移超阈值级联生成异常 + 关联维护任务
+	if _, err := svcs.Daily.ReportDrift(ctx, colID, ReportDriftInput{DriftMs: 2000}); err != nil {
+		t.Fatal(err)
+	}
+	opens, err := repos.Anomalies.ListOpenByGauge(ctx, db, gagID)
+	if err != nil || len(opens) != 1 {
+		t.Fatalf("应生成 1 条漂移异常, got %d %v", len(opens), err)
+	}
+	a := opens[0]
+	tasks, err := repos.Tasks.ListByRef(ctx, db, "anomaly", a.ID)
+	if err != nil || len(tasks) != 1 || tasks[0].Type != domain.TaskMaintenance {
+		t.Fatalf("应生成 1 个关联维护任务, got %d %v", len(tasks), err)
+	}
+	mt := tasks[0]
+
+	// 推进异常至 RESOLVED（CLOSED 的前置状态）
+	v := a.Version
+	for _, next := range []string{domain.AnomalyAcknowledged, domain.AnomalyProcessing, domain.AnomalyResolved} {
+		cur, err := svcs.Anomaly.TransitionAnomaly(ctx, a.ID, next, v, "李工")
+		if err != nil {
+			t.Fatalf("流转到 %s 应合法, got %v", next, err)
+		}
+		v = cur.Version
+	}
+
+	// 维护任务仍 OPEN → 闭环被拒，异常保持 RESOLVED
+	if _, err := svcs.Anomaly.TransitionAnomaly(ctx, a.ID, domain.AnomalyClosed, v, "李工"); !errors.Is(err, domain.ErrRuleViolation) {
+		t.Fatalf("维护任务未完结应阻止闭环, got %v", err)
+	}
+	still, err := repos.Anomalies.GetByID(ctx, db, a.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if still.Status != domain.AnomalyResolved {
+		t.Fatalf("闭环被拒后异常应保持 RESOLVED, got %s", still.Status)
+	}
+
+	// 完结维护任务（派单→开始→完成）后闭环正常通过
+	if _, err := svcs.Task.AssignTask(ctx, mt.ID, "李工", mt.Version, "lead"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svcs.Task.StartTask(ctx, mt.ID, mt.Version+1, "李工"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svcs.Task.CompleteTask(ctx, mt.ID, mt.Version+2, "李工", "已校准时钟"); err != nil {
+		t.Fatal(err)
+	}
+	closed, err := svcs.Anomaly.TransitionAnomaly(ctx, a.ID, domain.AnomalyClosed, v, "李工")
+	if err != nil {
+		t.Fatalf("维护任务完结后应允许闭环, got %v", err)
+	}
+	if closed.Status != domain.AnomalyClosed {
+		t.Fatalf("应为 CLOSED, got %s", closed.Status)
+	}
+	if closed.ClosedBy != "李工" {
+		t.Fatalf("闭环应记录操作人, got %s", closed.ClosedBy)
+	}
+}
+
 // TestVersionConflict 验证版本冲突处理。
 func TestVersionConflict(t *testing.T) {
 	svcs, _, _ := newTestEnv(t)
