@@ -71,6 +71,11 @@ func isValidGaugeStatus(st string) bool {
 	return false
 }
 
+// ReceivesEnvironmentAlerts reports whether new environment alerts apply.
+func (g *StrainGauge) ReceivesEnvironmentAlerts() bool {
+	return g.Status != GaugeRetired
+}
+
 // GaugeSortable 为应变计列表允许排序/过滤的字段白名单。
 var GaugeSortable = map[string]string{
 	"id":           "id",

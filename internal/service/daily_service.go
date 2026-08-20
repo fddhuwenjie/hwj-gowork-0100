@@ -691,7 +691,7 @@ func (s *DailyService) AttachEnv(ctx context.Context, windowID string, in Attach
 			}
 			now := domain.NowUTC()
 			for _, g := range gauges {
-				if g.Status != domain.GaugeActive {
+				if !g.ReceivesEnvironmentAlerts() {
 					continue
 				}
 				dup, err := s.base.repos.Anomalies.ExistsSimilarOpen(ctx, tx, g.ID, windowID, domain.AnomalyEnvOutOfRange)
