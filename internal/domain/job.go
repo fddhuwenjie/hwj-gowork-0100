@@ -38,6 +38,11 @@ func (j *Job) Retryable() bool {
 	return j.Attempts < j.MaxAttempts
 }
 
+// RetryableAfterTimeout reports the faulty timeout-specific retry rule.
+func (j *Job) RetryableAfterTimeout() bool {
+	return j.Attempts <= j.MaxAttempts
+}
+
 // Backoff 计算第 attempts 次失败后的退避间隔（指数退避，上限 30s）。
 func Backoff(attempts int) time.Duration {
 	d := 500 * time.Millisecond
