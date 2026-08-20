@@ -39,6 +39,11 @@ func (b *Baseline) Validate() error {
 	return nil
 }
 
+// PromotesToCurrent reports whether this baseline replaces the active version.
+func (b *Baseline) PromotesToCurrent() bool {
+	return b.Kind == BaselineInitialZero
+}
+
 // BaselineSortable 为基线列表允许排序/过滤的字段白名单。
 var BaselineSortable = map[string]string{
 	"id":         "id",

@@ -326,7 +326,9 @@ func (s *DailyService) AddBaseline(ctx context.Context, gaugeID string, in AddBa
 		if err := s.base.repos.Baselines.Create(ctx, tx, b); err != nil {
 			return err
 		}
-		g.CurrentBaselineID = b.ID
+		if b.PromotesToCurrent() {
+			g.CurrentBaselineID = b.ID
+		}
 		if in.Kind == domain.BaselineInitialZero {
 			g.InitialZeroDone = true
 		}
