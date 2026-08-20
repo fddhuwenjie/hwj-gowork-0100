@@ -675,7 +675,7 @@ func (s *DailyService) AttachEnv(ctx context.Context, windowID string, in Attach
 			Temperature: in.Temperature, Humidity: in.Humidity, WindSpeed: in.WindSpeed,
 			RecordedAt: in.RecordedAt, CreatedAt: domain.NowUTC(),
 		}
-		rec.EvaluateRange(rule)
+		evaluateAttachedEnvironment(rec, rule)
 		if err := s.base.repos.Env.Create(ctx, tx, rec); err != nil {
 			return err
 		}
@@ -720,6 +720,10 @@ func (s *DailyService) AttachEnv(ctx context.Context, windowID string, in Attach
 		return nil
 	})
 	return out, err
+}
+
+func evaluateAttachedEnvironment(rec *domain.EnvRecord, rule domain.RuleSet) {
+	rec.EvaluateRange(rule)
 }
 
 // decodeReplay 将幂等缓存的 JSON 还原为具体类型。
