@@ -26,6 +26,10 @@ func (s *TaskService) StartTask(ctx context.Context, id string, version int64, a
 
 // VerifyTask 核验任务。
 func (s *TaskService) VerifyTask(ctx context.Context, id string, version int64, actor string) (*domain.WorkTask, error) {
+	return s.verifyTransition(ctx, id, version, actor)
+}
+
+func (s *TaskService) verifyTransition(ctx context.Context, id string, version int64, actor string) (*domain.WorkTask, error) {
 	return s.transition(ctx, id, domain.TaskVerified, version, actor, "", "")
 }
 
