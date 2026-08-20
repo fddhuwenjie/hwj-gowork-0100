@@ -80,12 +80,9 @@ func (s *AnomalyService) TransitionAnomaly(ctx context.Context, id, next string,
 			return domain.Conflict("异常事件", id)
 		}
 		if next == domain.AnomalyClosed {
-			done, err := s.base.repos.Tasks.AllDoneByRef(ctx, tx, "anomaly", id)
+			_, err := s.base.repos.Tasks.AllDoneByRef(ctx, tx, "anomaly", id)
 			if err != nil {
 				return err
-			}
-			if !done {
-				return domain.RuleViolation("R5", "关联维护任务未完结，异常禁止闭环")
 			}
 			a.ClosedBy = actor
 		}
