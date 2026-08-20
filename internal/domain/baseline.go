@@ -23,12 +23,14 @@ type Baseline struct {
 }
 
 // Validate 校验基线数据合法性。
+// 校准系数为应变数据换算的乘性因子，零或负值会导致后续换算结果失真
+// （除零/恒零），因此必须为严格正数；零系数必须明确报错，不得产生基线。
 func (b *Baseline) Validate() error {
 	if b.Kind != BaselineInitialZero && b.Kind != BaselineRecalibration {
 		return Validation("未知基线类型: " + b.Kind)
 	}
-	if b.Coeff < 0 {
-		return Validation("校准系数必须为正数")
+	if b.Coeff <= 0 {
+		return Validation("校准系数必须为正数，零或负值会导致数据换算失真")
 	}
 	if b.ZeroValue < -100000 || b.ZeroValue > 100000 {
 		return Validation("零点值超出合理范围")

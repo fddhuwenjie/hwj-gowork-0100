@@ -400,3 +400,70 @@ func TestConcurrentIngest(t *testing.T) {
 		t.Fatalf("应有 4 个窗口, got %v %v", p, err)
 	}
 }
+
+// TestAddBaselineRejectsZeroCoeff 验证输入与持久化之间的防渗透：
+// 标定人员误把校准系数填成零时，系统必须明确报错（VALIDATION），
+// 且不得新增基线、不得修改应变计的当前基线指针。
+// 修复前此处会被静默改写为 coeff=1 并登记为“看似有效”的当前基线，
+// 致使后续数据换算全部失真。
+func TestAddBaselineRejectsZeroCoeff(t *testing.T) {
+	svcs, repos, db := newTestEnv(t)
+	ctx := context.Background()
+	_, _, gagID := setupActiveGauge(t, svcs)
+
+	// 登记前先记录基线版本数与当前基线指针，用于断言未被篡改。
+	gaugeBefore, err := repos.Gauges.GetByID(ctx, db, gagID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	listBefore, err := repos.Baselines.ListByGauge(ctx, db, gagID)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// 误填零系数：必须报错
+	_, err = svcs.Daily.AddBaseline(ctx, gagID, AddBaselineInput{
+		Kind: domain.BaselineRecalibration, ZeroValue: 1000, Coeff: 0, Operator: "张工",
+	})
+	if err == nil {
+		t.Fatal("零系数应触发校验错误，却成功登记基线")
+	}
+	if !errors.Is(err, domain.ErrValidation) {
+		t.Fatalf("应为 VALIDATION 错误, got %v", err)
+	}
+
+	// 不得新增任何基线（既不增加版本数，也不存在零系数的基线）
+	listAfter, err := repos.Baselines.ListByGauge(ctx, db, gagID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(listAfter) != len(listBefore) {
+		t.Fatalf("零系数不得新增基线, before=%d after=%d", len(listBefore), len(listAfter))
+	}
+	for _, b := range listAfter {
+		if b.Coeff == 0 {
+			t.Fatalf("不得存在零系数基线: %+v", b)
+		}
+	}
+
+	// 当前基线指针不得被改写
+	gaugeAfter, err := repos.Gauges.GetByID(ctx, db, gagID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if gaugeAfter.CurrentBaselineID != gaugeBefore.CurrentBaselineID {
+		t.Fatalf("当前基线指针被篡改: before=%q after=%q",
+			gaugeBefore.CurrentBaselineID, gaugeAfter.CurrentBaselineID)
+	}
+
+	// 对照：合法正系数仍可正常登记
+	b, err := svcs.Daily.AddBaseline(ctx, gagID, AddBaselineInput{
+		Kind: domain.BaselineRecalibration, ZeroValue: 1000, Coeff: 1.5, Operator: "张工",
+	})
+	if err != nil {
+		t.Fatalf("合法正系数应可登记, got %v", err)
+	}
+	if b.Coeff != 1.5 {
+		t.Fatalf("系数应原样落库, got %v", b.Coeff)
+	}
+}

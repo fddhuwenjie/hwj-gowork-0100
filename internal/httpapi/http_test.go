@@ -309,3 +309,42 @@ func TestHTTPJobsAndAudit(t *testing.T) {
 		t.Fatalf("未知任务类型应 400, got %d", code)
 	}
 }
+
+// TestHTTPBaselineRejectsZeroCoeff 验证标定误填零系数时端到端报错。
+// 修复前：零系数被静默改写为 1.0 并登记成“看似有效”的当前基线，
+// 导致后续数据换算失真；修复后必须返回 400 VALIDATION 且不产生基线。
+func TestHTTPBaselineRejectsZeroCoeff(t *testing.T) {
+	srv := newTestServer(t)
+	base := srv.URL
+
+	_, sec := doJSON(t, "POST", base+"/api/v1/sections",
+		map[string]any{"segment_code": "S", "segment_name": "s", "name": "N"}, nil)
+	secID := sec["id"].(string)
+	doJSON(t, "POST", base+"/api/v1/sections/"+secID+"/transition", map[string]any{"next": "ACTIVE", "version": 1}, nil)
+	_, col := doJSON(t, "POST", base+"/api/v1/collectors", map[string]any{"code": "C0"}, nil)
+	colID := col["id"].(string)
+	_, gag := doJSON(t, "POST", base+"/api/v1/gauges",
+		map[string]any{"section_id": secID, "collector_id": colID, "code": "HG-0"}, nil)
+	gagID := gag["id"].(string)
+
+	// 误填零系数 → 400 VALIDATION，不得产生基线
+	code, body := doJSON(t, "POST", base+"/api/v1/gauges/"+gagID+"/baselines",
+		map[string]any{"kind": "INITIAL_ZERO", "zero_value": 1.5, "coeff": 0, "operator": "张工"}, nil)
+	if code != 400 {
+		t.Fatalf("零系数应返回 400, got %d %v", code, body)
+	}
+	if errCode := body["error"].(map[string]any)["code"]; errCode != "VALIDATION" {
+		t.Fatalf("应为 VALIDATION, got %v", errCode)
+	}
+	_, list := doJSON(t, "GET", base+"/api/v1/gauges/"+gagID+"/baselines", nil, nil)
+	if items, ok := list["items"].([]any); ok && len(items) != 0 {
+		t.Fatalf("零系数不得产生基线, got %d 条", len(items))
+	}
+
+	// 对照：合法正系数仍可 201
+	code, _ = doJSON(t, "POST", base+"/api/v1/gauges/"+gagID+"/baselines",
+		map[string]any{"kind": "INITIAL_ZERO", "zero_value": 1.5, "coeff": 1.0, "operator": "张工"}, nil)
+	if code != 201 {
+		t.Fatalf("合法正系数应返回 201, got %d", code)
+	}
+}

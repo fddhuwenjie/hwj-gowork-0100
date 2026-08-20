@@ -171,6 +171,42 @@ func TestQualityTransition(t *testing.T) {
 	}
 }
 
+// TestBaselineValidate 验证基线数据合法性校验。
+// 重点：校准系数为换算因子，零或负值会使后续数据换算失真，
+// 必须明确报错且不得产生基线（防止标定误填零被当成有效基线）。
+func TestBaselineValidate(t *testing.T) {
+	base := &Baseline{
+		Kind: BaselineInitialZero, ZeroValue: 1.0, Coeff: 1.0, Operator: "张工",
+	}
+	if err := base.Validate(); err != nil {
+		t.Fatalf("合法基线应通过校验, got %v", err)
+	}
+	// 误填零系数：必须报错（输入侧防渗透的核心场景）
+	zero := *base
+	zero.Coeff = 0
+	if err := zero.Validate(); err == nil || !errors.Is(err, ErrValidation) {
+		t.Fatalf("零系数应触发校验错误, got %v", err)
+	}
+	// 负系数同样必须报错
+	neg := *base
+	neg.Coeff = -1.5
+	if err := neg.Validate(); err == nil || !errors.Is(err, ErrValidation) {
+		t.Fatalf("负系数应触发校验错误, got %v", err)
+	}
+	// 未知基线类型
+	bad := *base
+	bad.Kind = "BOGUS"
+	if err := bad.Validate(); err == nil || !errors.Is(err, ErrValidation) {
+		t.Fatalf("未知基线类型应报错, got %v", err)
+	}
+	// 操作人为空
+	noOp := *base
+	noOp.Operator = ""
+	if err := noOp.Validate(); err == nil {
+		t.Fatal("空操作人应报错")
+	}
+}
+
 // TestEvaluateWindow 验证窗口规则评估得分。
 func TestEvaluateWindow(t *testing.T) {
 	rule, err := GetRuleSet("v2.0")
