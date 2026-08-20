@@ -69,9 +69,11 @@ func (a *AnomalyEvent) Transition(next string) error {
 	return nil
 }
 
-// Open 判断异常是否未闭环。
+// Open 判断异常是否未闭环：只要未到 CLOSED 即视为未闭环，
+// 故 RESOLVED（已解决）在现场最终关闭确认前仍保留在开放集合，直到 CLOSED 才归零。
+// 该口径与仓储层 status != 'CLOSED' 及规则 R4（未 CLOSED 禁止纳入评估）保持一致。
 func (a *AnomalyEvent) Open() bool {
-	return a.Status != AnomalyClosed && a.Status != AnomalyResolved
+	return a.Status != AnomalyClosed
 }
 
 func isValidAnomalyStatus(st string) bool {

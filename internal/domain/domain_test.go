@@ -94,8 +94,12 @@ func TestAnomalyTransition(t *testing.T) {
 	if a.Open() {
 		t.Fatal("CLOSED 后 Open() 应为 false")
 	}
-	// RESOLVED 可退回 PROCESSING
+	// RESOLVED 在现场最终关闭确认前仍属未闭环（直到 CLOSED 才归零）
 	b := &AnomalyEvent{Status: AnomalyResolved}
+	if !b.Open() {
+		t.Fatal("RESOLVED 仍应计入未闭环集合")
+	}
+	// RESOLVED 可退回 PROCESSING
 	if err := b.Transition(AnomalyProcessing); err != nil {
 		t.Fatalf("RESOLVED→PROCESSING 应合法, got %v", err)
 	}

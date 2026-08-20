@@ -353,6 +353,44 @@ func TestDriftReportCascade(t *testing.T) {
 	}
 }
 
+// TestResolvedAnomalyStaysOpen 验证异常推进到 RESOLVED 后仍计入测点未闭环数量，
+// 直至 CLOSED 才归零（与 R4/R5 及仓储层 status != 'CLOSED' 口径一致）。
+func TestResolvedAnomalyStaysOpen(t *testing.T) {
+	svcs, _, _ := newTestEnv(t)
+	ctx := context.Background()
+	_, _, gagID := setupActiveGauge(t, svcs)
+
+	a, _, err := svcs.Anomaly.CreateAnomaly(ctx, CreateAnomalyInput{
+		GaugeID: gagID, Type: domain.AnomalyManual, Severity: "MEDIUM",
+		Title: "回归用例", Detail: "RESOLVED 应保留在未闭环集合",
+	}, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if open, _ := svcs.Anomaly.OpenCountByGauge(ctx, gagID); open != 1 {
+		t.Fatalf("登记后未闭环数应为 1, got %d", open)
+	}
+	// 处置中 → 已解决：现场尚未最终关闭确认，仍须保留在开放集合
+	v := a.Version
+	for _, next := range []string{domain.AnomalyAcknowledged, domain.AnomalyProcessing, domain.AnomalyResolved} {
+		cur, err := svcs.Anomaly.TransitionAnomaly(ctx, a.ID, next, v, "李工")
+		if err != nil {
+			t.Fatalf("流转到 %s 失败: %v", next, err)
+		}
+		v = cur.Version
+	}
+	if open, _ := svcs.Anomaly.OpenCountByGauge(ctx, gagID); open != 1 {
+		t.Fatalf("RESOLVED 仍应计入未闭环, got %d", open)
+	}
+	// 真正闭环（CLOSED）后才归零
+	if _, err := svcs.Anomaly.TransitionAnomaly(ctx, a.ID, domain.AnomalyClosed, v, "李工"); err != nil {
+		t.Fatalf("CLOSED 流转失败: %v", err)
+	}
+	if open, _ := svcs.Anomaly.OpenCountByGauge(ctx, gagID); open != 0 {
+		t.Fatalf("CLOSED 后未闭环数应归零, got %d", open)
+	}
+}
+
 // TestVersionConflict 验证版本冲突处理。
 func TestVersionConflict(t *testing.T) {
 	svcs, _, _ := newTestEnv(t)

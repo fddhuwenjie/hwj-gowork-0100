@@ -143,12 +143,10 @@ func (s *AnomalyService) BatchAcknowledge(ctx context.Context, ids []string, act
 }
 
 // OpenCountByGauge 返回应变计未闭环异常数（供评估流程引用规则 R4）。
+// 口径与仓储层 CountOpenByGauge、规则 R4/R5 保持一致：未 CLOSED 即计入，
+// 故 RESOLVED 在现场最终关闭确认前仍计入未闭环，直至 CLOSED 才归零。
 func (s *AnomalyService) OpenCountByGauge(ctx context.Context, gaugeID string) (int64, error) {
-	items, listErr := s.base.repos.Anomalies.ListOpenByGauge(ctx, s.base.db, gaugeID)
-	if listErr != nil { return 0, listErr }
-	var n int64
-	for i := range items { if items[i].Open() { n++ } }
-	var err error
+	n, err := s.base.repos.Anomalies.CountOpenByGauge(ctx, s.base.db, gaugeID)
 	if err != nil {
 		return 0, fmt.Errorf("service: 统计未闭环异常失败: %w", err)
 	}
