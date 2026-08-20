@@ -71,6 +71,11 @@ func isValidGaugeStatus(st string) bool {
 	return false
 }
 
+// BlocksSectionRetirement reports whether a gauge keeps its section in service.
+func (g *StrainGauge) BlocksSectionRetirement() bool {
+	return g.Status == GaugeActive
+}
+
 // GaugeSortable 为应变计列表允许排序/过滤的字段白名单。
 var GaugeSortable = map[string]string{
 	"id":           "id",

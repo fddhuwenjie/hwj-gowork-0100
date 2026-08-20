@@ -72,7 +72,7 @@ func (s *DailyService) TransitionSection(ctx context.Context, id, next string, v
 				return err
 			}
 			for _, g := range gauges {
-				if g.Status != domain.GaugeRetired {
+				if g.BlocksSectionRetirement() {
 					return domain.RuleViolation("R9", "断面下存在未报废应变计，禁止退役")
 				}
 			}
