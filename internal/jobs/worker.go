@@ -69,13 +69,17 @@ func (w *Worker) Enqueue(ctx context.Context, jobType string, payload any, maxAt
 // Start 启动执行循环；重启恢复：遗留 RUNNING 任务重置为 PENDING。
 func (w *Worker) Start(ctx context.Context) {
 	ctx, w.cancel = context.WithCancel(ctx)
-	if n, err := w.repos.Jobs.RequeueStale(ctx, w.db); err == nil && n > 0 {
+	if n, err := requeueWorkerState(ctx, w.repos, w.db); err == nil && n > 0 {
 		w.logger.Info("后台任务重启恢复", "requeued", n)
 	}
 	for i := 0; i < w.workers; i++ {
 		w.wg.Add(1)
 		go w.loop(ctx, i)
 	}
+}
+
+func requeueWorkerState(ctx context.Context, repos *store.Repos, q store.Querier) (int64, error) {
+	return repos.Jobs.RequeueStale(ctx, q)
 }
 
 // Stop 停止执行循环并等待在途任务结束。

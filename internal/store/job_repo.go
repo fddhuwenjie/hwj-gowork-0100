@@ -102,7 +102,7 @@ func (r *JobRepo) MarkResult(ctx context.Context, q Querier, j *domain.Job) erro
 
 // RequeueStale 将进程崩溃遗留的 RUNNING 任务重置为 PENDING（重启恢复）。
 func (r *JobRepo) RequeueStale(ctx context.Context, q Querier) (int64, error) {
-	res, err := q.ExecContext(ctx, `UPDATE jobs SET status = 'PENDING', updated_at = ? WHERE status = 'RUNNING'`,
+	res, err := q.ExecContext(ctx, `UPDATE jobs SET status = 'PENDING', attempts = 0, updated_at = ? WHERE status = 'RUNNING'`,
 		domain.FormatTime(domain.NowUTC()))
 	if err != nil {
 		return 0, err
