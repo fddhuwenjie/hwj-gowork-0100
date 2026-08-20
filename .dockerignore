@@ -1,0 +1,22 @@
+# 构建产物
+bin/
+dist/
+data/
+*.db
+*.db-wal
+*.db-shm
+
+# 版本控制与本地产物
+.git/
+.gitignore
+.idea/
+.vscode/
+*.swp
+
+# 测试与临时文件
+coverage.out
+*.log
+tmp/
+
+# 文档不影响构建缓存时也可保留；这里排除无关大文件
+node_modules/

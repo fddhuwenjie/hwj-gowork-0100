@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>桥梁应变监测数据质量核查</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <header class="site-header">
+    <div class="container header-inner">
+      <div>
+        <h1 class="site-title">桥梁应变监测数据质量核查</h1>
+        <p class="site-subtitle">断面布设 · 数据回传 · 质量核查 · 异常闭环</p>
+      </div>
+      <span id="health-badge" class="badge badge-muted">连接中…</span>
+    </div>
+  </header>
+
+  <main class="container">
+    <div id="global-error" class="alert alert-error hidden" role="alert"></div>
+
+    <!-- 概览卡片 -->
+    <section class="card-grid" aria-label="概览">
+      <div class="card kpi">
+        <div class="kpi-label">近 7 天未复测风险应变计</div>
+        <div class="kpi-value" id="kpi-risk">—</div>
+      </div>
+      <div class="card kpi">
+        <div class="kpi-label">漂移超限数据段总数</div>
+        <div class="kpi-value" id="kpi-drift">—</div>
+      </div>
+      <div class="card kpi">
+        <div class="kpi-label">未闭环异常</div>
+        <div class="kpi-value" id="kpi-anomaly">—</div>
+      </div>
+    </section>
+
+    <!-- 核心操作：数据回传 -->
+    <section class="card" aria-labelledby="ingest-title">
+      <h2 id="ingest-title" class="card-title">数据回传（核心操作）</h2>
+      <p class="card-desc">登记采样窗口的实收样本数与采集仪时钟漂移。缺失率超阈值将自动生成缺测区间与复测任务。</p>
+      <form id="ingest-form" class="form-grid">
+        <label class="field">
+          <span class="field-label">采样窗口</span>
+          <select id="ingest-window" required>
+            <option value="">加载中…</option>
+          </select>
+        </label>
+        <label class="field">
+          <span class="field-label">实收样本数</span>
+          <input id="ingest-received" type="number" min="0" required placeholder="如 950" />
+        </label>
+        <label class="field">
+          <span class="field-label">时钟漂移 (ms)</span>
+          <input id="ingest-drift" type="number" value="0" required />
+        </label>
+        <div class="field-actions">
+          <button type="submit" id="ingest-submit" class="btn btn-primary">提交回传</button>
+        </div>
+      </form>
+      <div id="ingest-result" class="alert hidden"></div>
+    </section>
+
+    <div class="two-col">
+      <!-- 派生查询：风险应变计 -->
+      <section class="card" aria-labelledby="risk-title">
+        <div class="card-head">
+          <h2 id="risk-title" class="card-title">近 7 天缺失率超阈值且未复测</h2>
+          <button id="risk-refresh" class="btn btn-ghost">刷新</button>
+        </div>
+        <div id="risk-loading" class="loading hidden">加载中…</div>
+        <div id="risk-empty" class="empty hidden">暂无风险应变计，数据质量良好。</div>
+        <div class="table-wrap">
+          <table id="risk-table" class="table hidden">
+            <thead>
+              <tr><th>应变计</th><th>监测断面</th><th>区段</th><th>缺失率</th><th>状态</th></tr>
+            </thead>
+            <tbody id="risk-tbody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- 派生查询：漂移统计 -->
+      <section class="card" aria-labelledby="drift-title">
+        <div class="card-head">
+          <h2 id="drift-title" class="card-title">采集仪时钟漂移超限统计</h2>
+          <button id="drift-refresh" class="btn btn-ghost">刷新</button>
+        </div>
+        <div id="drift-loading" class="loading hidden">加载中…</div>
+        <div id="drift-empty" class="empty hidden">暂无采集仪数据。</div>
+        <div class="table-wrap">
+          <table id="drift-table" class="table hidden">
+            <thead>
+              <tr><th>采集仪</th><th>阈值 (ms)</th><th>最近漂移 (ms)</th><th>超限段数</th></tr>
+            </thead>
+            <tbody id="drift-tbody"></tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+
+    <!-- 缺测区间 -->
+    <section class="card" aria-labelledby="missing-title">
+      <div class="card-head">
+        <h2 id="missing-title" class="card-title">缺测区间</h2>
+        <button id="missing-refresh" class="btn btn-ghost">刷新</button>
+      </div>
+      <div id="missing-loading" class="loading hidden">加载中…</div>
+      <div id="missing-empty" class="empty hidden">暂无缺测区间。</div>
+      <div class="table-wrap">
+        <table id="missing-table" class="table hidden">
+          <thead>
+            <tr><th>应变计</th><th>窗口</th><th>缺失率</th><th>状态</th><th>更新时间</th></tr>
+          </thead>
+          <tbody id="missing-tbody"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container">桥梁应变监测数据质量核查服务 · 规则版本化 · 全程审计</div>
+  </footer>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

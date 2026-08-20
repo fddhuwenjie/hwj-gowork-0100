@@ -1,0 +1,22 @@
+services:
+  bridgemon:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: bridgemon:latest
+    container_name: bridgemon
+    environment:
+      PORT: ${PORT:-8080}
+      DB_PATH: ${DB_PATH:-/data/bridgemon.db}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      SHUTDOWN_TIMEOUT_SECONDS: ${SHUTDOWN_TIMEOUT_SECONDS:-10}
+      JOB_POLL_INTERVAL_MS: ${JOB_POLL_INTERVAL_MS:-500}
+      JOB_WORKER_COUNT: ${JOB_WORKER_COUNT:-2}
+    ports:
+      - "${PORT:-8080}:8080"
+    volumes:
+      - bridgemon-data:/data
+    restart: unless-stopped
+
+volumes:
+  bridgemon-data:

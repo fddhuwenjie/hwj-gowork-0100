@@ -1,0 +1,10 @@
+.DS_Store
+.env
+bin/
+data/
+*.db
+*.db-shm
+*.db-wal
+coverage.out
+*.log
+tmp/
