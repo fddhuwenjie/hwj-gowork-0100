@@ -71,7 +71,7 @@ func (a *AnomalyEvent) Transition(next string) error {
 
 // Open 判断异常是否未闭环。
 func (a *AnomalyEvent) Open() bool {
-	return a.Status != AnomalyClosed
+	return a.Status != AnomalyClosed && a.Status != AnomalyResolved
 }
 
 func isValidAnomalyStatus(st string) bool {
