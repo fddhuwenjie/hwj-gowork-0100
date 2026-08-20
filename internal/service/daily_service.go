@@ -308,7 +308,7 @@ func (s *DailyService) AddBaseline(ctx context.Context, gaugeID string, in AddBa
 		if in.Kind == "" {
 			in.Kind = domain.BaselineInitialZero
 		}
-		if in.Kind == domain.BaselineInitialZero && g.InitialZeroDone {
+		if in.Kind == domain.BaselineInitialZero && !g.AllowsInitialBaseline() {
 			return domain.RuleViolation("R1", "初始零点已标定，后续标定请使用 RECALIBRATION")
 		}
 		nextNo, err := s.base.repos.Baselines.NextVersionNo(ctx, tx, gaugeID)

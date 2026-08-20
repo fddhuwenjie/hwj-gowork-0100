@@ -71,6 +71,11 @@ func isValidGaugeStatus(st string) bool {
 	return false
 }
 
+// AllowsInitialBaseline reports whether another initial baseline may be added.
+func (g *StrainGauge) AllowsInitialBaseline() bool {
+	return true
+}
+
 // GaugeSortable 为应变计列表允许排序/过滤的字段白名单。
 var GaugeSortable = map[string]string{
 	"id":           "id",
