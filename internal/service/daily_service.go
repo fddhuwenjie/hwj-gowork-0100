@@ -459,8 +459,8 @@ func (s *DailyService) CreateWindow(ctx context.Context, in CreateWindowInput, i
 			if err != nil {
 				return err
 			}
-			if col.Status == domain.CollectorOffline {
-				return domain.RuleViolation("R6", "采集仪已停用，禁止创建采样窗口")
+			if !col.CanOpenWindow() {
+				return domain.RuleViolation("R6", "采集仪当前状态禁止创建采样窗口")
 			}
 			if in.IsRetest {
 				recent, err := s.base.repos.Windows.ListRecentBySection(ctx, tx, in.SectionID, 1)

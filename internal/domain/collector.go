@@ -49,6 +49,11 @@ func abs64(v int64) int64 {
 	return v
 }
 
+// CanOpenWindow reports whether the collector may receive new sampling work.
+func (c *DataCollector) CanOpenWindow() bool {
+	return c.Status != CollectorMaintenance
+}
+
 // CollectorSortable 为采集仪列表允许排序/过滤的字段白名单。
 var CollectorSortable = map[string]string{
 	"id":         "id",
