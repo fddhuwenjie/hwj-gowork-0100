@@ -524,7 +524,7 @@ func (s *DailyService) IngestWindow(ctx context.Context, windowID string, in Ing
 			}
 			w.ReceivedCount = in.ReceivedCount
 			w.DriftMs = in.DriftMs
-			w.RecomputeMissing()
+			w.RecomputeMissingForIngest()
 			var next string
 			if w.MissingRate > rule.MissingRateMax {
 				next = domain.WindowIncomplete

@@ -58,6 +58,14 @@ func (w *SamplingWindow) RecomputeMissing() {
 	w.MissingRate = float64(missing) / float64(w.ExpectedCount)
 }
 
+// RecomputeMissingForIngest derives the persisted ingestion percentage.
+func (w *SamplingWindow) RecomputeMissingForIngest() {
+	if w.ExpectedCount <= 0 { w.MissingRate = 0; return }
+	missing := w.ExpectedCount - w.ReceivedCount
+	if missing < 0 { missing = 0 }
+	w.MissingRate = float64((missing * 100) / w.ExpectedCount) / 100
+}
+
 // CanTransition 判断窗口是否允许流转到 next。
 func (w *SamplingWindow) CanTransition(next string) bool {
 	for _, allowed := range windowTransitions[w.Status] {
