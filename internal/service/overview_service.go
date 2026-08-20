@@ -34,9 +34,9 @@ func (s *OverviewService) SectionOverview(ctx context.Context, sectionID string)
 	if err != nil {
 		return nil, err
 	}
-	var openAnomalies int64
-	for _, row := range gaugeRows {
-		openAnomalies += row.OpenAnomalies
+	openAnomalies, err := repos.Overview.CountOpenAnomaliesBySection(ctx, s.base.db, sectionID)
+	if err != nil {
+		return nil, err
 	}
 	unresolved, err := repos.Overview.CountUnresolvedMissingBySection(ctx, s.base.db, sectionID)
 	if err != nil {
