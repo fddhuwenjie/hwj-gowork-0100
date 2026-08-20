@@ -35,6 +35,8 @@ func (s *TaskService) CancelTask(ctx context.Context, id string, version int64, 
 }
 
 // CompleteTask 完成任务（事务用例）：
+// 仅处理中（IN_PROGRESS）任务可流转为完成（DONE）；已派单（ASSIGNED）任务必须先经
+// StartTask 进入处理中再完成，由领域 Transition 统一校验，避免跳过处理中阶段。
 // 复测任务完成时校验规则 R10（存在时序合法的复测窗口）并联动关闭缺测区间（规则 R7）。
 func (s *TaskService) CompleteTask(ctx context.Context, id string, version int64, actor, note string) (*domain.WorkTask, error) {
 	var out *domain.WorkTask
@@ -46,9 +48,7 @@ func (s *TaskService) CompleteTask(ctx context.Context, id string, version int64
 		if t.Version != version {
 			return domain.Conflict("任务", id)
 		}
-		if t.CanCompleteFromService() {
-				t.Status = domain.TaskDone
-			} else if err := t.Transition(domain.TaskDone, ""); err != nil {
+		if err := t.Transition(domain.TaskDone, ""); err != nil {
 			return err
 		}
 		if note != "" {

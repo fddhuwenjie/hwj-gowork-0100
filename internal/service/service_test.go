@@ -400,3 +400,108 @@ func TestConcurrentIngest(t *testing.T) {
 		t.Fatalf("应有 4 个窗口, got %v %v", p, err)
 	}
 }
+
+// TestMaintenanceTaskMustStartBeforeComplete 回归维护任务状态流转：
+// 已派单（ASSIGNED）任务未先开始（IN_PROGRESS）时，CompleteTask 必须被拒绝，
+// 不得绕过处理中阶段直接完成（历史 bug：CompleteTask 通过 CanCompleteFromService
+// 直接把 ASSIGNED 改成 DONE，审计缺失处理中阶段）。同时验证正常路径
+// 派单→开始→完成仍可用，且审计依次记录处理中流转与完成。
+func TestMaintenanceTaskMustStartBeforeComplete(t *testing.T) {
+	svcs, repos, db := newTestEnv(t)
+	ctx := context.Background()
+	_, colID, gagID := setupActiveGauge(t, svcs)
+
+	// 上报时钟漂移 → 生成异常与维护任务（OPEN）
+	if _, err := svcs.Daily.ReportDrift(ctx, colID, ReportDriftInput{DriftMs: 2000}); err != nil {
+		t.Fatal(err)
+	}
+	opens, err := repos.Anomalies.ListOpenByGauge(ctx, db, gagID)
+	if err != nil || len(opens) != 1 {
+		t.Fatalf("应生成 1 条漂移异常, got %v %v", opens, err)
+	}
+	tasks, err := repos.Tasks.ListByRef(ctx, db, "anomaly", opens[0].ID)
+	if err != nil || len(tasks) != 1 || tasks[0].Type != domain.TaskMaintenance {
+		t.Fatalf("应生成 1 个维护任务, got %v %v", tasks, err)
+	}
+	task := &tasks[0]
+	if task.Status != domain.TaskOpen {
+		t.Fatalf("维护任务初始应为 OPEN, got %s", task.Status)
+	}
+
+	// 派单 → ASSIGNED（已派单）
+	if _, err := svcs.Task.AssignTask(ctx, task.ID, "李工", task.Version, "lead"); err != nil {
+		t.Fatal(err)
+	}
+	task, err = repos.Tasks.GetByID(ctx, db, task.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if task.Status != domain.TaskAssigned {
+		t.Fatalf("派单后应为 ASSIGNED, got %s", task.Status)
+	}
+
+	// 绕行路径：未开始就直接完成 → 必须拒绝（非法流转）
+	if _, err := svcs.Task.CompleteTask(ctx, task.ID, task.Version, "李工", "未开始就完成"); !errors.Is(err, domain.ErrInvalidTransition) {
+		t.Fatalf("已派单任务未开始不应完成, 期望非法流转错误, got %v", err)
+	}
+	// 状态未被破坏，仍为 ASSIGNED
+	task, err = repos.Tasks.GetByID(ctx, db, task.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if task.Status != domain.TaskAssigned {
+		t.Fatalf("被拒后状态应保持 ASSIGNED, got %s", task.Status)
+	}
+
+	// 正常路径：开始 → IN_PROGRESS（处理中）
+	if _, err := svcs.Task.StartTask(ctx, task.ID, task.Version, "李工"); err != nil {
+		t.Fatal(err)
+	}
+	task, err = repos.Tasks.GetByID(ctx, db, task.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if task.Status != domain.TaskInProgress {
+		t.Fatalf("开始后应为 IN_PROGRESS, got %s", task.Status)
+	}
+
+	// 正常路径：完成 → DONE（已完成）
+	if _, err := svcs.Task.CompleteTask(ctx, task.ID, task.Version, "李工", "校准完成"); err != nil {
+		t.Fatalf("处理中任务完成应成功, got %v", err)
+	}
+	task, err = repos.Tasks.GetByID(ctx, db, task.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if task.Status != domain.TaskDone {
+		t.Fatalf("完成后应为 DONE, got %s", task.Status)
+	}
+
+	// 审计依次记录：派单→处理中→完成，不得缺失处理中阶段（历史 bug 直接
+	// 从已派单完成，审计缺少"任务流转为 IN_PROGRESS"）
+	ap, err := repos.Audit.List(ctx, db, domain.ListOpts{
+		Filters: map[string]string{"entity_type": "task", "entity_id": task.ID},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ap.Total != 3 {
+		t.Fatalf("应记录 3 条任务审计（派单+处理中+完成）, got %d", ap.Total)
+	}
+	hasInProgress := false
+	hasDone := false
+	for _, a := range ap.Items {
+		if a.Detail == "任务流转为 IN_PROGRESS" {
+			hasInProgress = true
+		}
+		if a.Detail == "任务完成 校准完成" {
+			hasDone = true
+		}
+	}
+	if !hasInProgress {
+		t.Fatalf("审计缺少处理中阶段, got %+v", ap.Items)
+	}
+	if !hasDone {
+		t.Fatalf("审计缺少完成阶段, got %+v", ap.Items)
+	}
+}

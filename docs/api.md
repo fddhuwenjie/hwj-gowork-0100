@@ -103,7 +103,7 @@
 | GET | `/api/v1/tasks` | 任务分页列表（type=RETEST/MAINTENANCE/REVIEW） |
 | POST | `/api/v1/tasks/{id}/assign` | 派单 `{version, assignee}` |
 | POST | `/api/v1/tasks/{id}/start` | 开始 `{version}` |
-| POST | `/api/v1/tasks/{id}/complete` | 完成 `{version, note}`（复测任务联动关闭缺测区间 R7/R10） |
+| POST | `/api/v1/tasks/{id}/complete` | 完成 `{version, note}`（仅处理中可完成；复测任务联动关闭缺测区间 R7/R10） |
 | POST | `/api/v1/tasks/{id}/verify` | 核验 `{version}` |
 | POST | `/api/v1/tasks/{id}/cancel` | 取消 `{version, note}` |
 
