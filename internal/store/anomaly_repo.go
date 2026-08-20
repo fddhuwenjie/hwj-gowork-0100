@@ -80,7 +80,7 @@ func (r *AnomalyRepo) Update(ctx context.Context, q Querier, a *domain.AnomalyEv
 // CountOpenByGauge 统计应变计未闭环异常数量。
 func (r *AnomalyRepo) CountOpenByGauge(ctx context.Context, q Querier, gaugeID string) (int64, error) {
 	var n int64
-	err := q.QueryRowContext(ctx, `SELECT COUNT(1) FROM anomaly_events WHERE gauge_id = ? AND status != 'CLOSED'`, gaugeID).Scan(&n)
+	err := q.QueryRowContext(ctx, `SELECT COUNT(1) FROM anomaly_events WHERE gauge_id = ? AND status NOT IN ('RESOLVED','CLOSED')`, gaugeID).Scan(&n)
 	return n, err
 }
 

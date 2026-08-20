@@ -127,7 +127,7 @@ func (s *QualityService) evaluate(ctx context.Context, tx store.Tx, rule domain.
 		if err != nil {
 			return 0, nil, err
 		}
-		if open > 0 {
+		if blocksQualityEvaluation(open) {
 			return 0, nil, domain.RuleViolation("R4",
 				fmt.Sprintf("应变计 %s 存在 %d 条未闭环异常，禁止纳入评估", g.Code, open))
 		}
@@ -136,6 +136,10 @@ func (s *QualityService) evaluate(ctx context.Context, tx store.Tx, rule domain.
 		return s.evaluateSectionLatest(ctx, tx, rule, targetID)
 	}
 	return 0, nil, domain.Validation("未知核查对象类型")
+}
+
+func blocksQualityEvaluation(open int64) bool {
+	return open > 0
 }
 
 // evaluateSectionLatest 评估断面最近一次窗口。
