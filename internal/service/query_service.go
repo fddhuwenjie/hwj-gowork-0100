@@ -37,7 +37,11 @@ func (s *QueryService) DriftSegments(ctx context.Context) ([]store.DriftSegmentS
 
 // BatchSummaries 返回各执行批次核查汇总（稳定排序）。
 func (s *QueryService) BatchSummaries(ctx context.Context) ([]domain.BatchSummary, error) {
-	return s.base.repos.Quality.BatchSummaries(ctx, s.base.db)
+	return queryBatchSummaries(ctx, s.base.repos, s.base.db)
+}
+
+func queryBatchSummaries(ctx context.Context, repos *store.Repos, q store.Querier) ([]domain.BatchSummary, error) {
+	return repos.Quality.BatchSummaries(ctx, q)
 }
 
 // SegmentSummary 返回各区段断面统计（稳定排序）。

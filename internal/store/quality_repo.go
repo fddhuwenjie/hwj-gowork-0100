@@ -111,7 +111,7 @@ func (r *QualityRepo) ListByTarget(ctx context.Context, q Querier, targetType, t
 func (r *QualityRepo) BatchSummaries(ctx context.Context, q Querier) ([]domain.BatchSummary, error) {
 	rows, err := q.QueryContext(ctx, `SELECT batch_id, MAX(rule_version), COUNT(1),
 		SUM(CASE WHEN status = 'FLAGGED' OR status = 'REVIEWING' THEN 1 ELSE 0 END),
-		SUM(CASE WHEN status = 'CONFIRMED' THEN 1 ELSE 0 END),
+		SUM(CASE WHEN status IN ('CONFIRMED','ARCHIVED') THEN 1 ELSE 0 END),
 		SUM(CASE WHEN status = 'ARCHIVED' THEN 1 ELSE 0 END),
 		AVG(score)
 		FROM quality_checks GROUP BY batch_id ORDER BY batch_id ASC`)
