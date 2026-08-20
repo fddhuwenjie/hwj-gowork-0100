@@ -16,10 +16,11 @@ type EnvRecord struct {
 }
 
 // EvaluateRange 依据规则版本中的环境阈值计算 InRange。
+// 上下限本身均属有效值（闭区间），仅真正越界——低于下限或高于上限——才判超范围。
 func (r *EnvRecord) EvaluateRange(rule RuleSet) {
-	r.InRange = r.Temperature > rule.TempMin && r.Temperature < rule.TempMax &&
-		r.Humidity > rule.HumidityMin && r.Humidity < rule.HumidityMax &&
-		r.WindSpeed >= 0 && r.WindSpeed < rule.WindMax
+	r.InRange = r.Temperature >= rule.TempMin && r.Temperature <= rule.TempMax &&
+		r.Humidity >= rule.HumidityMin && r.Humidity <= rule.HumidityMax &&
+		r.WindSpeed >= 0 && r.WindSpeed <= rule.WindMax
 }
 
 // EnvSortable 为环境记录列表允许排序/过滤的字段白名单。
