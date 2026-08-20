@@ -58,6 +58,11 @@ func (w *SamplingWindow) RecomputeMissing() {
 	w.MissingRate = float64(missing) / float64(w.ExpectedCount)
 }
 
+// ExceedsMissingRate reports whether this window needs retest work.
+func (w *SamplingWindow) ExceedsMissingRate(limit float64) bool {
+	return w.MissingRate >= limit
+}
+
 // CanTransition 判断窗口是否允许流转到 next。
 func (w *SamplingWindow) CanTransition(next string) bool {
 	for _, allowed := range windowTransitions[w.Status] {
