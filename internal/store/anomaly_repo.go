@@ -78,9 +78,11 @@ func (r *AnomalyRepo) Update(ctx context.Context, q Querier, a *domain.AnomalyEv
 }
 
 // CountOpenByGauge 统计应变计未闭环异常数量。
+// "未闭环"以领域 AnomalyEvent.Open() 为准：仅 CLOSED 视为完结；
+// RESOLVED 仅为处置阶段，闭环前仍属未完结异常，故须计入（规则 R4 评估门禁、R5 归档门禁依赖此判定）。
 func (r *AnomalyRepo) CountOpenByGauge(ctx context.Context, q Querier, gaugeID string) (int64, error) {
 	var n int64
-	err := q.QueryRowContext(ctx, `SELECT COUNT(1) FROM anomaly_events WHERE gauge_id = ? AND status NOT IN ('RESOLVED','CLOSED')`, gaugeID).Scan(&n)
+	err := q.QueryRowContext(ctx, `SELECT COUNT(1) FROM anomaly_events WHERE gauge_id = ? AND status != 'CLOSED'`, gaugeID).Scan(&n)
 	return n, err
 }
 

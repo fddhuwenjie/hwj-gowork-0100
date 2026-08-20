@@ -240,6 +240,63 @@ func TestDerivedQueries(t *testing.T) {
 	}
 }
 
+// TestCountOpenByGaugeTreatsResolvedAsOpen 验证"未闭环"判定与领域 AnomalyEvent.Open()
+// 一致：RESOLVED 只是处置阶段，闭环（CLOSED）前仍属未完结异常。
+// 规则 R4/R5 的评估门禁依赖该查询，须把 RESOLVED 计为未闭环。
+func TestCountOpenByGaugeTreatsResolvedAsOpen(t *testing.T) {
+	db := openTestDB(t)
+	repos := NewRepos()
+	ctx := context.Background()
+	now := domain.NowUTC()
+
+	sec := newSection("sec_o")
+	sec.Status = domain.SectionActive
+	if err := repos.Sections.Create(ctx, db, sec); err != nil {
+		t.Fatal(err)
+	}
+	g := &domain.StrainGauge{
+		ID: "g_open", SectionID: sec.ID, Code: "G-O", Status: domain.GaugeActive,
+		InitialZeroDone: true, Version: 1, CreatedAt: now, UpdatedAt: now,
+	}
+	if err := repos.Gauges.Create(ctx, db, g); err != nil {
+		t.Fatal(err)
+	}
+	mkAnomaly := func(id, status string) *domain.AnomalyEvent {
+		return &domain.AnomalyEvent{
+			ID: id, GaugeID: g.ID, Type: domain.AnomalyManual,
+			Severity: "MEDIUM", Status: status, Title: "T", Detail: "D",
+			Version: 1, CreatedAt: now, UpdatedAt: now,
+		}
+	}
+	// 仅 RESOLVED（尚未 CLOSED）→ 应计为 1 条未闭环
+	if err := repos.Anomalies.Create(ctx, db, mkAnomaly("ano_res", domain.AnomalyResolved)); err != nil {
+		t.Fatal(err)
+	}
+	n, err := repos.Anomalies.CountOpenByGauge(ctx, db, "g_open")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n != 1 {
+		t.Fatalf("RESOLVED 未闭环异常应计为 1 条未闭环, got %d", n)
+	}
+	// 真正闭环（CLOSED）→ 计为 0
+	a, err := repos.Anomalies.GetByID(ctx, db, "ano_res")
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.Status = domain.AnomalyClosed
+	if err := repos.Anomalies.Update(ctx, db, a); err != nil {
+		t.Fatal(err)
+	}
+	n, err = repos.Anomalies.CountOpenByGauge(ctx, db, "g_open")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n != 0 {
+		t.Fatalf("CLOSED 异常应计为 0 条未闭环, got %d", n)
+	}
+}
+
 // TestUniqueConstraint 验证唯一约束映射为冲突错误。
 func TestUniqueConstraint(t *testing.T) {
 	db := openTestDB(t)

@@ -168,6 +168,53 @@ func TestRule4BlocksEvaluation(t *testing.T) {
 	}
 }
 
+// TestRule4BlocksResolvedAnomaly 验证规则 R4 评估门禁对"已解决未闭环"异常的判定：
+// 异常标记 RESOLVED 只是处置阶段，闭环（CLOSED）前仍属未完结异常，应变计禁止纳入评估；
+// 真正闭环后方可正常核查。复现并固定 CountOpenByGauge 把 RESOLVED 错算为已闭环的缺陷。
+func TestRule4BlocksResolvedAnomaly(t *testing.T) {
+	svcs, repos, db := newTestEnv(t)
+	ctx := context.Background()
+	secID, colID, gagID := setupActiveGauge(t, svcs)
+	// 回传产生缺失异常（OPEN 状态）
+	w, _, _ := svcs.Daily.CreateWindow(ctx, CreateWindowInput{
+		SectionID: secID, CollectorID: colID,
+		StartAt: time.Now().Add(-time.Hour), EndAt: time.Now(), ExpectedCount: 100}, "")
+	if _, _, err := svcs.Daily.IngestWindow(ctx, w.ID, IngestInput{ReceivedCount: 50}, ""); err != nil {
+		t.Fatal(err)
+	}
+	opens, err := repos.Anomalies.ListOpenByGauge(ctx, db, gagID)
+	if err != nil || len(opens) == 0 {
+		t.Fatalf("应存在未闭环异常, got %v %v", opens, err)
+	}
+	// 将异常推进到 RESOLVED（已解决但未闭环）
+	a := opens[0]
+	v := a.Version
+	for _, next := range []string{domain.AnomalyAcknowledged, domain.AnomalyProcessing, domain.AnomalyResolved} {
+		cur, err := svcs.Anomaly.TransitionAnomaly(ctx, a.ID, next, v, "李工")
+		if err != nil {
+			t.Fatalf("异常流转到 %s 失败: %v", next, err)
+		}
+		v = cur.Version
+	}
+	// 断言：RESOLVED 仍属未闭环，评估门禁应阻止纳入并给出结论
+	if _, _, err := svcs.Quality.RunCheck(ctx, RunCheckInput{
+		BatchID: "BR", TargetType: "gauge", TargetID: gagID}, ""); !errors.Is(err, domain.ErrRuleViolation) {
+		t.Fatalf("RESOLVED 未闭环异常应被 R4 阻止评估, got %v", err)
+	}
+	// 真正闭环后评估门禁应放行，可正常核查
+	if _, err := svcs.Anomaly.TransitionAnomaly(ctx, a.ID, domain.AnomalyClosed, v, "李工"); err != nil {
+		t.Fatalf("异常闭环失败: %v", err)
+	}
+	check, _, err := svcs.Quality.RunCheck(ctx, RunCheckInput{
+		BatchID: "BR2", TargetType: "gauge", TargetID: gagID}, "")
+	if err != nil {
+		t.Fatalf("闭环后应可正常核查, got %v", err)
+	}
+	if check.Status != domain.QualityReviewing {
+		t.Fatalf("核查应进入 REVIEWING, got %s", check.Status)
+	}
+}
+
 // TestReviewArchiveFlow 验证复核归档流程：核查→复核→确认→闭环异常→归档。
 func TestReviewArchiveFlow(t *testing.T) {
 	svcs, repos, db := newTestEnv(t)
