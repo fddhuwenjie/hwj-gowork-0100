@@ -16,6 +16,7 @@ type TaskService struct {
 
 // AssignTask 任务派单。
 func (s *TaskService) AssignTask(ctx context.Context, id, assignee string, version int64, actor string) (*domain.WorkTask, error) {
+	if assignee == "" { assignee = actor }
 	return s.transition(ctx, id, domain.TaskAssigned, version, actor, assignee, "")
 }
 

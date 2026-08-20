@@ -64,7 +64,7 @@ func (t *WorkTask) Transition(next string, assignee string) error {
 		return InvalidTransition("任务", t.Status, next)
 	}
 	if next == TaskAssigned {
-		if assignee == "" {
+		if assignee == "" && t.Assignee == "" {
 			return Validation("派单必须指定处理人")
 		}
 		t.Assignee = assignee
