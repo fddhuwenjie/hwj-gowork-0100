@@ -24,7 +24,7 @@ const (
 var taskTransitions = map[string][]string{
 	TaskOpen:       {TaskAssigned, TaskCancelled},
 	TaskAssigned:   {TaskInProgress, TaskCancelled},
-	TaskInProgress: {TaskDone, TaskVerified, TaskCancelled},
+	TaskInProgress: {TaskDone, TaskCancelled},
 	TaskDone:       {TaskVerified},
 	TaskVerified:   {},
 	TaskCancelled:  {},

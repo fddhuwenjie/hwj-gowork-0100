@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -303,6 +304,79 @@ func TestRetestResolvesMissing(t *testing.T) {
 	}
 	if final.Status != domain.MissingResolved {
 		t.Fatalf("缺测区间应关闭, got %s", final.Status)
+	}
+}
+
+// TestVerifyRequiresDone 验证核验只能发生在已完成之后，确认状态机与核验服务配合：
+// 处理中直接核验被拒（跳过完成步骤与结果备注），已完成后核验通过。
+func TestVerifyRequiresDone(t *testing.T) {
+	svcs, repos, db := newTestEnv(t)
+	ctx := context.Background()
+	secID, colID, _ := setupActiveGauge(t, svcs)
+	base := time.Now().Add(-2 * time.Hour)
+	w, _, err := svcs.Daily.CreateWindow(ctx, CreateWindowInput{
+		SectionID: secID, CollectorID: colID,
+		StartAt: base, EndAt: base.Add(time.Hour), ExpectedCount: 1000}, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := svcs.Daily.IngestWindow(ctx, w.ID, IngestInput{ReceivedCount: 800}, ""); err != nil {
+		t.Fatal(err)
+	}
+	p, err := repos.Missing.List(ctx, db, domain.ListOpts{Filters: map[string]string{"window_id": w.ID}})
+	if err != nil || p.Total != 1 {
+		t.Fatalf("应生成缺测区间, got %v %v", p, err)
+	}
+	interval := p.Items[0]
+	task, err := repos.Tasks.GetByID(ctx, db, interval.RetestTaskID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svcs.Task.AssignTask(ctx, task.ID, "李工", task.Version, "lead"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svcs.Task.StartTask(ctx, task.ID, task.Version+1, "李工"); err != nil {
+		t.Fatal(err)
+	}
+	// 处理中直接核验 → 状态机禁止 IN_PROGRESS→VERIFIED，事务回滚
+	if _, err := svcs.Task.VerifyTask(ctx, task.ID, task.Version+2, "复核员"); !errors.Is(err, domain.ErrInvalidTransition) {
+		t.Fatalf("处理中核验应被拒绝（核验须先完成）, got %v", err)
+	}
+	cur, err := repos.Tasks.GetByID(ctx, db, task.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cur.Status != domain.TaskInProgress {
+		t.Fatalf("被拒后任务应保持 IN_PROGRESS, got %s", cur.Status)
+	}
+	// 创建时序合法的复测窗口以满足 R10
+	rw, _, err := svcs.Daily.CreateWindow(ctx, CreateWindowInput{
+		SectionID: secID, CollectorID: colID, IsRetest: true,
+		StartAt: base.Add(2 * time.Hour), EndAt: base.Add(3 * time.Hour), ExpectedCount: 1000}, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := svcs.Daily.IngestWindow(ctx, rw.ID, IngestInput{ReceivedCount: 1000}, ""); err != nil {
+		t.Fatal(err)
+	}
+	// 完成任务并记录结果备注（实际完成步骤未被跳过）
+	done, err := svcs.Task.CompleteTask(ctx, task.ID, cur.Version, "李工", "复测完成，数据齐备")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if done.Status != domain.TaskDone {
+		t.Fatalf("应为 DONE, got %s", done.Status)
+	}
+	if !strings.Contains(done.Note, "复测完成，数据齐备") {
+		t.Fatalf("结果备注应被记录, got %q", done.Note)
+	}
+	// 已完成后核验 → 通过
+	verified, err := svcs.Task.VerifyTask(ctx, task.ID, done.Version, "复核员")
+	if err != nil {
+		t.Fatalf("已完成后核验应通过, got %v", err)
+	}
+	if verified.Status != domain.TaskVerified {
+		t.Fatalf("应为 VERIFIED, got %s", verified.Status)
 	}
 }
 

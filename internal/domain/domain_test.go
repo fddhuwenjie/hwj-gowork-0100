@@ -119,6 +119,10 @@ func TestTaskTransition(t *testing.T) {
 	if err := task.Transition(TaskInProgress, ""); err != nil {
 		t.Fatal(err)
 	}
+	// 核验只能发生在已完成之后：处理中直接核验应被拒绝，避免跳过完成步骤与结果备注
+	if err := task.Transition(TaskVerified, ""); err == nil || !errors.Is(err, ErrInvalidTransition) {
+		t.Fatalf("IN_PROGRESS→VERIFIED 应被拒绝（核验须先完成）, got %v", err)
+	}
 	if err := task.Transition(TaskDone, ""); err != nil {
 		t.Fatal(err)
 	}
