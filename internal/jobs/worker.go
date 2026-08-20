@@ -5,7 +5,6 @@ package jobs
 
 import (
 	"context"
-	"errors"
 	"encoding/json"
 	"log/slog"
 	"sync"
@@ -128,19 +127,14 @@ func (w *Worker) execute(ctx context.Context, job *domain.Job) {
 		return
 	}
 	w.logger.Warn("后台任务失败", "id", job.ID, "type", job.Type, "attempts", job.Attempts, "err", err)
-	if shouldRetryJob(job, err) {
+	// 超时失败与普通失败共用同一上限：执行次数未达 MaxAttempts 时退避重排为
+	// PENDING，已达到上限则在当次失败后直接置为 DEAD，不再多跑一轮。
+	if job.Retryable() {
 		job.NextRunAt = domain.NowUTC().Add(domain.Backoff(job.Attempts))
 		w.finish(job, domain.JobPending, err.Error())
 		return
 	}
 	w.finish(job, domain.JobDead, err.Error())
-}
-
-func shouldRetryJob(job *domain.Job, err error) bool {
-	if errors.Is(err, context.DeadlineExceeded) {
-		return job.RetryableAfterTimeout()
-	}
-	return job.Retryable()
 }
 
 func (w *Worker) finish(job *domain.Job, status, lastErr string) {

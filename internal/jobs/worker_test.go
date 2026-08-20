@@ -60,6 +60,42 @@ func TestJobRetryAndDead(t *testing.T) {
 	}
 }
 
+// TestJobRetryTimeout 验证超时失败与普通失败共用同一重试上限：
+// 达到 MaxAttempts 的超时任务应在当次失败后直接置为 DEAD，而非退避重排多跑一轮。
+func TestJobRetryTimeout(t *testing.T) {
+	w, repos, db, _ := newWorkerEnv(t)
+	ctx := context.Background()
+	// 漂移扫描处理器固定返回超时错误，模拟漂移扫描超时场景。
+	w.handlers[domain.JobTypeDriftScan] = func(context.Context, json.RawMessage) error {
+		return context.DeadlineExceeded
+	}
+	job, err := w.Enqueue(ctx, domain.JobTypeDriftScan, map[string]any{
+		"collector_id": "col_any", "drift_ms": 10}, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// 第一次失败（超时）：未达上限 → PENDING 待重试，attempts=1
+	claimed, err := repos.Jobs.ClaimDue(ctx, db, domain.FormatTime(domain.NowUTC().Add(time.Second)))
+	if err != nil || claimed == nil {
+		t.Fatalf("应能认领任务: %v %v", claimed, err)
+	}
+	w.execute(ctx, claimed)
+	got, _ := repos.Jobs.GetByID(ctx, db, job.ID)
+	if got.Status != domain.JobPending || got.Attempts != 1 || got.LastError == "" {
+		t.Fatalf("首次超时应回到 PENDING 待重试, got %+v", got)
+	}
+	// 第二次失败（超时）：已达上限 → DEAD，当次失败即结束，不再回到待执行
+	claimed2, err := repos.Jobs.ClaimDue(ctx, db, domain.FormatTime(domain.NowUTC().Add(time.Minute)))
+	if err != nil || claimed2 == nil {
+		t.Fatal("退避后应可再次认领")
+	}
+	w.execute(ctx, claimed2)
+	got2, _ := repos.Jobs.GetByID(ctx, db, job.ID)
+	if got2.Status != domain.JobDead || got2.Attempts != 2 {
+		t.Fatalf("达到上限的超时任务应于当次失败后 DEAD, got %+v", got2)
+	}
+}
+
 // TestJobSuccess 验证任务成功路径与审计写入。
 func TestJobSuccess(t *testing.T) {
 	w, repos, db, svcs := newWorkerEnv(t)

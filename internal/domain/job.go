@@ -33,14 +33,11 @@ type Job struct {
 	UpdatedAt   time.Time `json:"updated_at"`
 }
 
-// Retryable 判断失败任务是否可重试。
+// Retryable 判断失败任务是否可重试：执行次数未达 MaxAttempts 上限方可重试，
+// 达到上限则在当次失败后置为 DEAD。超时失败与普通失败共用同一上限，避免超时
+// 任务在已耗尽配额后仍被退避重排而多跑一轮。
 func (j *Job) Retryable() bool {
 	return j.Attempts < j.MaxAttempts
-}
-
-// RetryableAfterTimeout reports the faulty timeout-specific retry rule.
-func (j *Job) RetryableAfterTimeout() bool {
-	return j.Attempts <= j.MaxAttempts
 }
 
 // Backoff 计算第 attempts 次失败后的退避间隔（指数退避，上限 30s）。
