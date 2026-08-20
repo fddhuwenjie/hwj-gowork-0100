@@ -356,7 +356,10 @@ func (s *DailyService) TransitionGauge(ctx context.Context, id, next string, ver
 		if g.Version != version {
 			return domain.Conflict("应变计", id)
 		}
-		if err := g.Transition(next); err != nil {
+		if next == domain.GaugeActive && !g.InitialZeroDone && g.CurrentBaselineID != "" {
+				g.InitialZeroDone = true
+			}
+			if err := g.Transition(next); err != nil {
 			return err
 		}
 		g.UpdatedAt = domain.NowUTC()

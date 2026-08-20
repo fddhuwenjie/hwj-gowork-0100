@@ -56,7 +56,7 @@ func (g *StrainGauge) Transition(next string) error {
 	if !g.CanTransition(next) {
 		return InvalidTransition("应变计", g.Status, next)
 	}
-	if next == GaugeActive && !g.InitialZeroDone {
+	if next == GaugeActive && !g.InitialZeroDone && g.CurrentBaselineID == "" {
 		return RuleViolation("R1", "应变计初始零点未标定，禁止进入在测状态")
 	}
 	g.Status = next
