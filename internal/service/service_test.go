@@ -353,6 +353,63 @@ func TestDriftReportCascade(t *testing.T) {
 	}
 }
 
+// TestDriftReportNegativeCascade 验证时钟偏慢（负向漂移）同样触发告警链路：
+// 漂移值落库后，绑定在役测点应生成时钟漂移异常与维护任务。
+// 方向不影响超限判断，绝对值超阈值即告警（回归漏告警链路）。
+func TestDriftReportNegativeCascade(t *testing.T) {
+	svcs, repos, db := newTestEnv(t)
+	ctx := context.Background()
+	_, colID, gagID := setupActiveGauge(t, svcs) // 采集仪阈值 500ms
+
+	// 时钟比标准时间慢 2 秒：漂移 -2000ms，绝对值超 500ms 阈值。
+	c, err := svcs.Daily.ReportDrift(ctx, colID, ReportDriftInput{DriftMs: -2000})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.LastDriftMs != -2000 {
+		t.Fatalf("漂移值应落库为 -2000, got %d", c.LastDriftMs)
+	}
+	// 绑定测点应生成 1 条时钟漂移异常
+	open, err := svcs.Anomaly.OpenCountByGauge(ctx, gagID)
+	if err != nil || open != 1 {
+		t.Fatalf("偏慢超阈值应生成 1 条漂移异常, got %d %v", open, err)
+	}
+	// 且该异常应级联生成 1 条维护任务
+	anomalies, err := repos.Anomalies.ListOpenByGauge(ctx, db, gagID)
+	if err != nil || len(anomalies) != 1 {
+		t.Fatalf("应列出 1 条未闭环异常, got %d %v", len(anomalies), err)
+	}
+	tasks, err := repos.Tasks.ListByRef(ctx, db, "anomaly", anomalies[0].ID)
+	if err != nil || len(tasks) != 1 {
+		t.Fatalf("应级联生成 1 条维护任务, got %d %v", len(tasks), err)
+	}
+	if tasks[0].Type != domain.TaskMaintenance {
+		t.Fatalf("任务类型应为 MAINTENANCE, got %s", tasks[0].Type)
+	}
+}
+
+// TestDriftReportWithinThresholdNoAlarm 验证阈值内漂移（正负均不超限）保持正常表现：
+// 漂移值落库但不生成异常与维护任务。
+func TestDriftReportWithinThresholdNoAlarm(t *testing.T) {
+	svcs, _, _ := newTestEnv(t)
+	ctx := context.Background()
+	_, colID, gagID := setupActiveGauge(t, svcs) // 采集仪阈值 500ms
+
+	for i, drift := range []int64{-300, 300} { // 阈值内，正负各一
+		c, err := svcs.Daily.ReportDrift(ctx, colID, ReportDriftInput{DriftMs: drift})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if c.LastDriftMs != drift {
+			t.Fatalf("case %d: 漂移值应落库为 %d, got %d", i, drift, c.LastDriftMs)
+		}
+		open, err := svcs.Anomaly.OpenCountByGauge(ctx, gagID)
+		if err != nil || open != 0 {
+			t.Fatalf("case %d: 阈值内漂移不应告警, got open=%d %v", i, open, err)
+		}
+	}
+}
+
 // TestVersionConflict 验证版本冲突处理。
 func TestVersionConflict(t *testing.T) {
 	svcs, _, _ := newTestEnv(t)

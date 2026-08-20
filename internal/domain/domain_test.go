@@ -30,6 +30,31 @@ func TestGaugeTransitionRules(t *testing.T) {
 	}
 }
 
+// TestCollectorDriftExceeded 验证时钟漂移超限判断与方向无关：
+// 时钟偏快（正值）与偏慢（负值）均按绝对值比较，阈值内不告警。
+func TestCollectorDriftExceeded(t *testing.T) {
+	c := &DataCollector{DriftThresholdMs: 1000}
+	cases := []struct {
+		name    string
+		driftMs int64
+		want    bool
+	}{
+		{"零漂移不告警", 0, false},
+		{"正向阈值内不告警", 500, false},
+		{"正向超阈值告警", 2000, true},
+		{"正向恰等于阈值不告警", 1000, false},
+		{"负向阈值内不告警", -500, false},
+		{"负向超阈值告警", -2000, true}, // 漏告警回归点：时钟偏慢仍应触发
+		{"负向恰等于阈值不告警", -1000, false},
+	}
+	for _, tc := range cases {
+		got := c.DriftExceeded(tc.driftMs)
+		if got != tc.want {
+			t.Fatalf("%s: DriftExceeded(%d) = %v, want %v", tc.name, tc.driftMs, got, tc.want)
+		}
+	}
+}
+
 // TestSectionTransition 验证断面状态机。
 func TestSectionTransition(t *testing.T) {
 	s := &MonitoringSection{Status: SectionPlanned}

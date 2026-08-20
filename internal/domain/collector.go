@@ -24,8 +24,10 @@ type DataCollector struct {
 }
 
 // DriftExceeded 判断给定漂移量是否超过该采集仪阈值。
+// 漂移方向不影响超限判断：时钟偏快（正值）与偏慢（负值）均按绝对值比较，
+// 与 EvaluateWindow / CountDriftExceeded 等口径保持一致。
 func (c *DataCollector) DriftExceeded(driftMs int64) bool {
-	return driftMs > c.DriftThresholdMs
+	return abs64(driftMs) > c.DriftThresholdMs
 }
 
 // SetStatus 校验并更新采集仪状态。
