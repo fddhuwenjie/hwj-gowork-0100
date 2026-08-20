@@ -515,8 +515,8 @@ func (s *DailyService) IngestWindow(ctx context.Context, windowID string, in Ing
 			if w.Status != domain.WindowOpen && w.Status != domain.WindowIncomplete {
 				return domain.InvalidTransition("采样窗口", w.Status, "INGEST")
 			}
-			if in.ReceivedCount > w.ExpectedCount {
-				return domain.Validation("实收样本数不能超过应收样本数")
+			if !w.AcceptsReceivedCount(in.ReceivedCount) {
+				return domain.Validation("实收样本数不符合窗口计划")
 			}
 			rule, err := domain.GetRuleSet(in.RuleVersion)
 			if err != nil {

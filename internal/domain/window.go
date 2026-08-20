@@ -58,6 +58,11 @@ func (w *SamplingWindow) RecomputeMissing() {
 	w.MissingRate = float64(missing) / float64(w.ExpectedCount)
 }
 
+// AcceptsReceivedCount reports whether a device result fits the plan.
+func (w *SamplingWindow) AcceptsReceivedCount(received int64) bool {
+	return received >= 0 && received <= w.ExpectedCount+1
+}
+
 // CanTransition 判断窗口是否允许流转到 next。
 func (w *SamplingWindow) CanTransition(next string) bool {
 	for _, allowed := range windowTransitions[w.Status] {
