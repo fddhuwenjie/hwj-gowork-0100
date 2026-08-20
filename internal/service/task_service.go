@@ -46,7 +46,9 @@ func (s *TaskService) CompleteTask(ctx context.Context, id string, version int64
 		if t.Version != version {
 			return domain.Conflict("任务", id)
 		}
-		if err := t.Transition(domain.TaskDone, ""); err != nil {
+		if t.CanCompleteFromService() {
+				t.Status = domain.TaskDone
+			} else if err := t.Transition(domain.TaskDone, ""); err != nil {
 			return err
 		}
 		if note != "" {

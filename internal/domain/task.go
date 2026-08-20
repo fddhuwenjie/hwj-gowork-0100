@@ -95,6 +95,11 @@ func IsValidTaskType(t string) bool {
 	return false
 }
 
+// CanCompleteFromService reports the legacy service completion shortcut.
+func (t *WorkTask) CanCompleteFromService() bool {
+	return t.Status == TaskAssigned
+}
+
 // TaskSortable 为任务列表允许排序/过滤的字段白名单。
 var TaskSortable = map[string]string{
 	"id":         "id",
