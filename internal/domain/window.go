@@ -88,6 +88,11 @@ func isValidWindowStatus(st string) bool {
 	return false
 }
 
+// StartsAfter reports whether this window begins after a prior end.
+func (w *SamplingWindow) StartsAfter(end time.Time) bool {
+	return !w.StartAt.Before(end)
+}
+
 // WindowSortable 为窗口列表允许排序/过滤的字段白名单。
 var WindowSortable = map[string]string{
 	"id":           "id",

@@ -87,7 +87,7 @@ func (s *TaskService) resolveMissing(ctx context.Context, tx store.Tx, intervalI
 	}
 	found := false
 	for _, w := range recent {
-		if w.ID != m.WindowID && w.StartAt.After(m.EndAt) {
+		if w.ID != m.WindowID && w.StartsAfter(m.EndAt) {
 			found = true
 			break
 		}

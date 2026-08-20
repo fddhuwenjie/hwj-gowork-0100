@@ -467,7 +467,8 @@ func (s *DailyService) CreateWindow(ctx context.Context, in CreateWindowInput, i
 				if err != nil {
 					return err
 				}
-				if len(recent) > 0 && !in.StartAt.After(recent[0].EndAt) {
+				candidate := &domain.SamplingWindow{StartAt: in.StartAt}
+				if len(recent) > 0 && !candidate.StartsAfter(recent[0].EndAt) {
 					return domain.RuleViolation("R10", "复测窗口开始时间必须晚于原窗口结束时间")
 				}
 			}
