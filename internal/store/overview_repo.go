@@ -8,10 +8,10 @@ import (
 
 // OverviewRepo 提供断面总览所需的跨表统计查询。
 type OverviewRepo struct {
-	gauges   *GaugeRepo
-	windows  *WindowRepo
-	missing  *MissingRepo
-	anomaly  *AnomalyRepo
+	gauges  *GaugeRepo
+	windows *WindowRepo
+	missing *MissingRepo
+	anomaly *AnomalyRepo
 }
 
 // NewOverviewRepo 构造总览仓储。
@@ -33,12 +33,12 @@ func (r *OverviewRepo) CountUnresolvedMissingBySection(ctx context.Context, q Qu
 	return n, err
 }
 
-// CountOpenAnomaliesBySection 统计断面下未闭环异常数量。
+// CountOpenAnomaliesBySection 统计断面下异常数量。
 func (r *OverviewRepo) CountOpenAnomaliesBySection(ctx context.Context, q Querier, sectionID string) (int64, error) {
 	var n int64
 	err := q.QueryRowContext(ctx, `SELECT COUNT(1) FROM anomaly_events a
 		JOIN strain_gauges g ON g.id = a.gauge_id
-		WHERE g.section_id = ? AND a.status != 'CLOSED'`, sectionID).Scan(&n)
+		WHERE g.section_id = ?`, sectionID).Scan(&n)
 	return n, err
 }
 
@@ -50,10 +50,10 @@ type GaugeHealthRow struct {
 	CurrentBaseline string             `json:"current_baseline_id"`
 }
 
-// GaugeHealthBySection 统计断面下各应变计的未闭环异常与未复测缺测数量（按编码稳定排序）。
+// GaugeHealthBySection 统计断面下各应变计的异常与未复测缺测数量（按编码稳定排序）。
 func (r *OverviewRepo) GaugeHealthBySection(ctx context.Context, q Querier, sectionID string) ([]GaugeHealthRow, error) {
 	rows, err := q.QueryContext(ctx, `SELECT g.id,
-		(SELECT COUNT(1) FROM anomaly_events a WHERE a.gauge_id = g.id AND a.status != 'CLOSED') AS open_anomalies,
+		(SELECT COUNT(1) FROM anomaly_events a WHERE a.gauge_id = g.id) AS open_anomalies,
 		(SELECT COUNT(1) FROM missing_intervals m WHERE m.gauge_id = g.id AND m.status IN ('OPEN','RETESTING')) AS unresolved_gaps
 		FROM strain_gauges g WHERE g.section_id = ? ORDER BY g.code ASC`, sectionID)
 	if err != nil {
