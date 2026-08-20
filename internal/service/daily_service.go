@@ -315,6 +315,9 @@ func (s *DailyService) AddBaseline(ctx context.Context, gaugeID string, in AddBa
 		if err != nil {
 			return err
 		}
+		if in.Coeff == 0 {
+			in.Coeff = 1
+		}
 		b := &domain.Baseline{
 			ID: domain.NewID("bas"), GaugeID: gaugeID, VersionNo: nextNo,
 			Kind: in.Kind, ZeroValue: in.ZeroValue, Coeff: in.Coeff,

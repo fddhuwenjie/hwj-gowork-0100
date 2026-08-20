@@ -27,7 +27,7 @@ func (b *Baseline) Validate() error {
 	if b.Kind != BaselineInitialZero && b.Kind != BaselineRecalibration {
 		return Validation("未知基线类型: " + b.Kind)
 	}
-	if b.Coeff <= 0 {
+	if b.Coeff < 0 {
 		return Validation("校准系数必须为正数")
 	}
 	if b.ZeroValue < -100000 || b.ZeroValue > 100000 {
